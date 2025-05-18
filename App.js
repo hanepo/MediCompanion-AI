@@ -71,7 +71,11 @@ export default function App() {
     <NavigationContainer>
       <Stack.Navigator initialRouteName="Startup" headerMode="none">
         {/* Startup, Sign-In, and Sign-Up Screens */}
-        <Stack.Screen name="Startup" component={StartUpPage} />
+        <Stack.Screen
+          name="Startup"
+          component={StartUpPage}
+          options={{ headerShown: false }}
+        />
         <Stack.Screen name="Signin" component={SignInScreen} />
         <Stack.Screen name="Signup" component={SignUpScreen} />
         <Stack.Screen

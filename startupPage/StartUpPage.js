@@ -1,84 +1,53 @@
-import React, { useState } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Image,
-  Modal,
-} from "react-native";
+import React from "react";
+import { View, Text, StyleSheet, Image, TouchableOpacity } from "react-native";
+import { useNavigation } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons"; // Assuming you have expo vector icons installed
+import FontAwesome from "@expo/vector-icons/FontAwesome";
 
-const StartupScreen = ({ navigation }) => {
-  const [isRoleModalVisible, setIsRoleModalVisible] = useState(false);
+// Import your assets
+// Make sure these paths are correct relative to this file's location
+const logo = require("../assets/medicompanion-start-logo.png");
+const familyImage = require("../assets/family.png");
 
-  // Handle role selection
-  const handleRoleSelection = (role) => {
-    setIsRoleModalVisible(false); // Close the modal
-    if (role === "caregiver") {
-      navigation.navigate("CareGiverSignup", { role: "caregiver" }); // Pass role to Signup screen
-    } else if (role === "patient") {
-      navigation.navigate("Signup", { role: "patient" }); // Pass role to Signup screen
-    }
+const StartScreen = () => {
+  const navigation = useNavigation();
+
+  const handleGetStarted = () => {
+    // Navigate to your login screen - replace 'Login' with the actual name of your login screen route
+    navigation.navigate("Signin");
   };
 
   return (
     <View style={styles.container}>
-      <Image
-        source={require("../assets/dependability.png")} // Replace with your app logo
-        style={styles.logo}
-      />
-      <Text style={styles.title}>Welcome to Dependability</Text>
-      <Text style={styles.subtitle}>Your Personal Health Companion</Text>
+      {/* Logo */}
+      <Image source={logo} style={styles.logo} resizeMode="contain" />
 
+      {/* Health Assistant Text */}
+      <Text style={styles.title}>Your own health assistant</Text>
+
+      {/* Family Image */}
+      <View
+        style={{
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+        }}
+      >
+        <Image
+          source={familyImage}
+          style={styles.familyImage}
+          resizeMode="contain"
+        />
+      </View>
+
+      {/* Get Started Section */}
       <TouchableOpacity
-        style={styles.button}
-        onPress={() => navigation.navigate("Signin")}
+        style={styles.getStartedButton}
+        onPress={handleGetStarted}
       >
-        <Text style={styles.buttonText}>Sign In</Text>
+        <Text style={styles.getStartedText}>Let's Get Started!</Text>
+        <FontAwesome name="arrow-right" size={50} color="white" />
       </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[styles.button, styles.signUpButton]}
-        onPress={() => setIsRoleModalVisible(true)} // Open role selection modal
-      >
-        <Text style={[styles.buttonText, styles.signUpButtonText]}>
-          Sign Up
-        </Text>
-      </TouchableOpacity>
-
-      {/* Role Selection Modal */}
-      <Modal
-        visible={isRoleModalVisible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setIsRoleModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              Are you a Caregiver or Patient?
-            </Text>
-            <TouchableOpacity
-              style={styles.roleButton}
-              onPress={() => handleRoleSelection("caregiver")}
-            >
-              <Text style={styles.roleButtonText}>Caregiver</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.roleButton}
-              onPress={() => handleRoleSelection("patient")}
-            >
-              <Text style={styles.roleButtonText}>Patient</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.cancelButton}
-              onPress={() => setIsRoleModalVisible(false)}
-            >
-              <Text style={styles.cancelButtonText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 };
@@ -86,92 +55,44 @@ const StartupScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#F5F8FC",
-    padding: 20,
+    backgroundColor: "#00723d", // Using a green color similar to the image - adjust if needed
+    alignItems: "flex-start",
+    justifyContent: "space-around", // Distribute space evenly
+    paddingVertical: 50, // Add some vertical padding
+    paddingHorizontal: 20,
   },
   logo: {
-    width: 150,
-    height: 150,
-    marginBottom: 20,
+    width: 200, // Adjust size as needed
+    height: 80, // Adjust size as needed
+    marginBottom: 0,
   },
   title: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#2E7D32",
-    marginBottom: 10,
+    fontSize: 40,
+    fontWeight: "900",
+    color: "white",
+    textAlign: "left",
+    marginBottom: 0,
+    marginTop: -70,
   },
-  subtitle: {
-    fontSize: 16,
-    color: "#555",
+  familyImage: {
+    width: "90%", // Make image responsive
+    height: 300, // Adjust height as needed
     marginBottom: 40,
+    marginTop: -80,
   },
-  button: {
-    backgroundColor: "#64C23D",
-    padding: 15,
-    borderRadius: 10,
-    width: "100%",
+  getStartedButton: {
+    flexDirection: "row",
     alignItems: "center",
-    marginBottom: 10,
-  },
-  buttonText: {
-    color: "#FFF",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  signUpButton: {
-    backgroundColor: "#FFF",
-    borderWidth: 1,
-    borderColor: "#64C23D",
-  },
-  signUpButtonText: {
-    color: "#64C23D",
-  },
-  modalContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-  },
-  modalContent: {
+    display: "flex",
+    justifyContent: "space-between",
     width: "80%",
-    backgroundColor: "#FFF",
-    borderRadius: 10,
-    padding: 20,
-    alignItems: "center",
   },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#2E7D32",
-    marginBottom: 20,
-  },
-  roleButton: {
-    backgroundColor: "#64C23D",
-    padding: 15,
-    borderRadius: 10,
-    width: "100%",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  roleButtonText: {
-    color: "#FFF",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  cancelButton: {
-    backgroundColor: "#FF5252",
-    padding: 15,
-    borderRadius: 10,
-    width: "100%",
-    alignItems: "center",
-  },
-  cancelButtonText: {
-    color: "#FFF",
-    fontSize: 16,
-    fontWeight: "bold",
+  getStartedText: {
+    fontSize: 40,
+    fontWeight: "800",
+    color: "white",
+    marginRight: 10,
   },
 });
 
-export default StartupScreen;
+export default StartScreen;
