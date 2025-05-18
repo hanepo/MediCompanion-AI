@@ -7,22 +7,27 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
+  Image,
 } from "react-native";
-import { Picker } from "@react-native-picker/picker"; // Updated import
-import { useNavigation, CommonActions } from "@react-navigation/native";
+import { Picker } from "@react-native-picker/picker";
+import { useNavigation } from "@react-navigation/native";
 import { firebase, db } from "../firebaseConfig";
 import { doc, setDoc } from "firebase/firestore";
+import FontAwesome5 from "@expo/vector-icons/FontAwesome5";
+
+const frontImage = require("../assets/signup-image.png");
 
 const SignUpScreen = () => {
-  const [nickname, setNickname] = useState("");
+  const [step, setStep] = useState(0);
+  const [role, setRole] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [nickname, setNickname] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [icNumber, setIcNumber] = useState("");
   const [caregiverName, setCaregiverName] = useState("");
   const [caregiverPhone, setCaregiverPhone] = useState("");
-  const [icNumber, setIcNumber] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [gender, setGender] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
@@ -30,58 +35,66 @@ const SignUpScreen = () => {
 
   const validateFields = () => {
     const newErrors = {};
-    if (!nickname) {
-      newErrors.nickname = "Nickname is required.";
-    } else if (nickname.length < 3) {
-      newErrors.nickname = "Nickname must be at least 3 characters long.";
-    }
-
-    if (!email) {
-      newErrors.email = "Email is required.";
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = "Invalid email format.";
-    }
-
-    if (!password) {
-      newErrors.password = "Password is required.";
-    } else if (password.length < 6) {
-      newErrors.password = "At least 6 characters required.";
-    }
-
-    if (!confirmPassword) {
-      newErrors.confirmPassword = "Confirm password is required.";
-    } else if (password !== confirmPassword) {
-      newErrors.confirmPassword = "Passwords do not match.";
-    }
-
-    if (!phoneNumber) {
-      newErrors.phoneNumber = "Phone number is required.";
-    } else if (!/^\d{10,15}$/.test(phoneNumber)) {
-      newErrors.phoneNumber = "Enter a valid phone number.";
-    }
-
-    if (!caregiverName) {
-      newErrors.caregiverName = "Caregiver name is required.";
-    }
-
-    if (!caregiverPhone) {
-      newErrors.caregiverPhone = "Caregiver phone number is required.";
-    } else if (!/^\d{10,15}$/.test(caregiverPhone)) {
-      newErrors.caregiverPhone = "Enter a valid phone number.";
-    }
-
-    if (!icNumber) {
-      newErrors.icNumber = "IC Number is required.";
-    } else if (!/^\d{12}$/.test(icNumber)) {
-      newErrors.icNumber = "IC Number must be 12 digits.";
-    }
-
-    if (!gender) {
-      newErrors.gender = "Gender is required.";
+    // Validation logic based on the current step
+    if (step === 1) {
+      if (!email) {
+        newErrors.email = "Email is required.";
+      } else if (!/\S+@\S+\.\S+/.test(email)) {
+        newErrors.email = "Invalid email format.";
+      }
+    } else if (step === 2) {
+      if (!nickname) {
+        newErrors.nickname = "Nickname is required.";
+      } else if (nickname.length < 3) {
+        newErrors.nickname = "Nickname must be at least 3 characters long.";
+      }
+      if (!gender) {
+        newErrors.gender = "Gender is required.";
+      }
+    } else if (step === 3) {
+      if (!phoneNumber) {
+        newErrors.phoneNumber = "Phone number is required.";
+      } else if (!/^\d{10,15}$/.test(phoneNumber)) {
+        newErrors.phoneNumber = "Enter a valid phone number.";
+      }
+      if (!icNumber) {
+        newErrors.icNumber = "IC Number is required.";
+      } else if (!/^\d{12}$/.test(icNumber)) {
+        newErrors.icNumber = "IC Number must be 12 digits.";
+      }
+    } else if (step === 4) {
+      if (!caregiverName) {
+        newErrors.caregiverName = "Caregiver name is required.";
+      }
+      if (!caregiverPhone) {
+        newErrors.caregiverPhone = "Caregiver phone number is required.";
+      } else if (!/^\d{10,15}$/.test(caregiverPhone)) {
+        newErrors.caregiverPhone = "Enter a valid phone number.";
+      }
+    } else if (step === 5) {
+      if (!password) {
+        newErrors.password = "Password is required.";
+      } else if (password.length < 6) {
+        newErrors.password = "At least 6 characters required.";
+      }
+      if (!confirmPassword) {
+        newErrors.confirmPassword = "Confirm password is required.";
+      } else if (password !== confirmPassword) {
+        newErrors.confirmPassword = "Passwords do not match.";
+      }
     }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
+  };
+
+  const handleNext = () => {
+    if (!validateFields()) return;
+    setStep(step + 1);
+  };
+
+  const handlePrevious = () => {
+    setStep(step - 1);
   };
 
   const handleSignUp = async () => {
@@ -101,20 +114,14 @@ const SignUpScreen = () => {
         caregiverPhone,
         icNumber,
         gender,
-        role: "Patient", // Add role for easier identification
+        role,
         createdAt: new Date(),
       });
 
       alert("Account created successfully!");
-      navigation.dispatch(
-        CommonActions.reset({
-          index: 0,
-          routes: [{ name: "Tabs" }],
-        })
-      );
+      navigation.navigate("Tabs");
     } catch (error) {
       let errorMessage = "Failed to create account.";
-
       if (error.code === "auth/email-already-in-use") {
         errorMessage = "Email is already in use.";
       } else if (error.code === "auth/invalid-email") {
@@ -122,7 +129,7 @@ const SignUpScreen = () => {
       } else if (error.code === "auth/weak-password") {
         errorMessage = "Weak password, use at least 6 characters.";
       }
-      alert(error.message);
+      alert(errorMessage);
     }
   };
 
@@ -131,146 +138,250 @@ const SignUpScreen = () => {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={styles.container}
     >
-      <ScrollView contentContainerStyle={styles.scrollContainer}>
-        <Text style={styles.title}>Create Your Account</Text>
-
-        {/* User Information Section */}
-        <Text style={styles.sectionTitle}>👤 Personal Information</Text>
-
-        <Text style={styles.label}>Nick Name</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter Your Nickname"
-          value={nickname}
-          onChangeText={setNickname}
-          autoCapitalize="none"
-        />
-        {errors.email && <Text style={styles.errorText}>{errors.email}</Text>}
-
-        <Text style={styles.label}>Email Address</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your email"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-        />
-        {errors.email && <Text style={styles.errorText}>{errors.email}</Text>}
-
-        <Text style={styles.label}>Password</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry={!showPassword}
-        />
-
-        {errors.password && (
-          <Text style={styles.errorText}>{errors.password}</Text>
-        )}
-
-        <Text style={styles.label}>Confirm Password</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Re-enter your password"
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          secureTextEntry={!showPassword}
-        />
-        <TouchableOpacity
-          style={styles.showPasswordButton}
-          onPress={() => setShowPassword(!showPassword)}
-        >
-          <Text style={styles.showPasswordText}>
-            {showPassword ? "Hide" : "Show"}
-          </Text>
+      <TouchableOpacity
+        onPress={() => navigation.goBack()}
+        style={styles.backButton}
+      >
+        <FontAwesome5 name="arrow-left" size={30} color="#c3fad9" />
+      </TouchableOpacity>
+      <Text style={styles.title}>Create an account</Text>
+      <View style={styles.signinContainer}>
+        <Text style={[styles.accountText, { marginRight: 5 }]}>
+          Already have an account?
+        </Text>
+        <TouchableOpacity onPress={() => navigation.navigate("Signin")}>
+          <Text style={styles.signinLinkText}>Sign In</Text>
         </TouchableOpacity>
-        {errors.confirmPassword && (
-          <Text style={styles.errorText}>{errors.confirmPassword}</Text>
-        )}
-
-        <Text style={styles.label}>Phone Number</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your phone number"
-          value={phoneNumber}
-          onChangeText={setPhoneNumber}
-          keyboardType="phone-pad"
-        />
-        {errors.phoneNumber && (
-          <Text style={styles.errorText}>{errors.phoneNumber}</Text>
-        )}
-
-        <Text style={styles.label}>IC Number</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your IC number (e.g., 001025011553)"
-          value={icNumber}
-          onChangeText={setIcNumber}
-          keyboardType="numeric"
-          maxLength={12}
-        />
-        {errors.icNumber && (
-          <Text style={styles.errorText}>{errors.icNumber}</Text>
-        )}
-
-        <Text style={styles.label}>Gender</Text>
-        <View style={styles.pickerContainer}>
-          <Picker
-            selectedValue={gender}
-            onValueChange={(itemValue) => setGender(itemValue)}
-            style={styles.picker}
-            mode="dropdown"
-          >
-            <Picker.Item
-              label="Select Gender"
-              value="placeholder"
-              enabled={false}
+      </View>
+      <View style={styles.inputContainer}>
+        {step === 0 && (
+          <>
+            <Text style={styles.label}>Are you a Patient or Caregiver?</Text>
+            <View style={styles.radioContainer}>
+              <TouchableOpacity onPress={() => setRole("patient")}>
+                <Text
+                  style={role === "patient" ? styles.selectedRole : styles.role}
+                >
+                  Patient
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setRole("caregiver")}>
+                <Text
+                  style={
+                    role === "caregiver" ? styles.selectedRole : styles.role
+                  }
+                >
+                  Caregiver
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity style={styles.button} onPress={handleNext}>
+              <Text style={styles.buttonText}>Next</Text>
+            </TouchableOpacity>
+            <Image
+              source={frontImage}
+              style={styles.image}
+              resizeMode="contain"
             />
-            <Picker.Item label="Male" value="Male" />
-            <Picker.Item label="Female" value="Female" />
-          </Picker>
-        </View>
-        {errors.gender && <Text style={styles.errorText}>{errors.gender}</Text>}
-
-        {/* Caregiver Information Section */}
-        <Text style={styles.sectionTitle}>🩺 Caregiver Information</Text>
-
-        <Text style={styles.label}>Caregiver Name</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter caregiver's name"
-          value={caregiverName}
-          onChangeText={setCaregiverName}
-        />
-        {errors.caregiverName && (
-          <Text style={styles.errorText}>{errors.caregiverName}</Text>
+          </>
         )}
 
-        <Text style={styles.label}>Caregiver Phone Number</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter caregiver's phone number"
-          value={caregiverPhone}
-          onChangeText={setCaregiverPhone}
-          keyboardType="phone-pad"
-        />
-        {errors.caregiverPhone && (
-          <Text style={styles.errorText}>{errors.caregiverPhone}</Text>
+        {step === 1 && (
+          <>
+            <Text style={styles.label}>Email Address</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your email"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+            {errors.email && (
+              <Text style={styles.errorText}>{errors.email}</Text>
+            )}
+            <TouchableOpacity
+              style={styles.previousButton}
+              onPress={handlePrevious}
+            >
+              <Text style={styles.previousButtonText}>Previous</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.button} onPress={handleNext}>
+              <Text style={styles.buttonText}>Next</Text>
+            </TouchableOpacity>
+            <Image
+              source={frontImage}
+              style={styles.image}
+              resizeMode="contain"
+            />
+          </>
         )}
 
-        {/* Sign Up Button */}
-        <TouchableOpacity style={styles.button} onPress={handleSignUp}>
-          <Text style={styles.buttonText}>Sign Up</Text>
-        </TouchableOpacity>
+        {step === 2 && (
+          <>
+            <Text style={styles.label}>Nickname</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your nickname"
+              value={nickname}
+              onChangeText={setNickname}
+            />
+            {errors.nickname && (
+              <Text style={styles.errorText}>{errors.nickname}</Text>
+            )}
+            <Text style={styles.label}>Gender</Text>
+            <Picker
+              selectedValue={gender}
+              onValueChange={(itemValue) => setGender(itemValue)}
+              style={styles.picker}
+            >
+              <Picker.Item label="Select Gender" value="" />
+              <Picker.Item label="Male" value="Male" />
+              <Picker.Item label="Female" value="Female" />
+            </Picker>
+            {errors.gender && (
+              <Text style={styles.errorText}>{errors.gender}</Text>
+            )}
+            <TouchableOpacity
+              style={styles.previousButton}
+              onPress={handlePrevious}
+            >
+              <Text style={styles.previousButtonText}>Previous</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.button} onPress={handleNext}>
+              <Text style={styles.buttonText}>Next</Text>
+            </TouchableOpacity>
+            <Image
+              source={frontImage}
+              style={styles.image}
+              resizeMode="contain"
+            />
+          </>
+        )}
 
-        {/* Sign In Link */}
-        <TouchableOpacity onPress={() => navigation.navigate("SignIn")}>
-          <Text style={styles.linkText}>Already have an account? Sign In</Text>
-        </TouchableOpacity>
-      </ScrollView>
+        {step === 3 && (
+          <>
+            <Text style={styles.label}>Phone Number</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your phone number"
+              value={phoneNumber}
+              onChangeText={setPhoneNumber}
+              keyboardType="phone-pad"
+            />
+            {errors.phoneNumber && (
+              <Text style={styles.errorText}>{errors.phoneNumber}</Text>
+            )}
+            <Text style={styles.label}>IC Number</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your IC number (12 digits)"
+              value={icNumber}
+              onChangeText={setIcNumber}
+              keyboardType="numeric"
+              maxLength={12}
+            />
+            {errors.icNumber && (
+              <Text style={styles.errorText}>{errors.icNumber}</Text>
+            )}
+            <TouchableOpacity
+              style={styles.previousButton}
+              onPress={handlePrevious}
+            >
+              <Text style={styles.previousButtonText}>Previous</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.button} onPress={handleNext}>
+              <Text style={styles.buttonText}>Next</Text>
+            </TouchableOpacity>
+            <Image
+              source={frontImage}
+              style={styles.image}
+              resizeMode="contain"
+            />
+          </>
+        )}
+
+        {step === 4 && (
+          <>
+            <Text style={styles.label}>Guardian's Nickname</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter guardian's nickname"
+              value={caregiverName}
+              onChangeText={setCaregiverName}
+            />
+            {errors.caregiverName && (
+              <Text style={styles.errorText}>{errors.caregiverName}</Text>
+            )}
+            <Text style={styles.label}>Guardian's Phone Number</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter guardian's phone number"
+              value={caregiverPhone}
+              onChangeText={setCaregiverPhone}
+              keyboardType="phone-pad"
+            />
+            {errors.caregiverPhone && (
+              <Text style={styles.errorText}>{errors.caregiverPhone}</Text>
+            )}
+            <TouchableOpacity
+              style={styles.previousButton}
+              onPress={handlePrevious}
+            >
+              <Text style={styles.previousButtonText}>Previous</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.button} onPress={handleNext}>
+              <Text style={styles.buttonText}>Next</Text>
+            </TouchableOpacity>
+            <Image
+              source={frontImage}
+              style={styles.image}
+              resizeMode="contain"
+            />
+          </>
+        )}
+
+        {step === 5 && (
+          <>
+            <Text style={styles.label}>Password</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+            />
+            {errors.password && (
+              <Text style={styles.errorText}>{errors.password}</Text>
+            )}
+            <Text style={styles.label}>Confirm Password</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Re-enter your password"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              secureTextEntry={!showPassword}
+            />
+            {errors.confirmPassword && (
+              <Text style={styles.errorText}>{errors.confirmPassword}</Text>
+            )}
+            <TouchableOpacity
+              style={styles.previousButton}
+              onPress={handlePrevious}
+            >
+              <Text style={styles.previousButtonText}>Previous</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.button} onPress={handleSignUp}>
+              <Text style={styles.buttonText}>Finish Sign Up</Text>
+            </TouchableOpacity>
+            <Image
+              source={frontImage}
+              style={styles.image}
+              resizeMode="contain"
+            />
+          </>
+        )}
+      </View>
     </KeyboardAvoidingView>
   );
 };
@@ -280,77 +391,135 @@ export default SignUpScreen;
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F5F8FC",
+    backgroundColor: "#00723d",
+    paddingTop: 80,
+    justifyContent: "space-between",
+    width: "100%",
   },
-  scrollContainer: {
-    flexGrow: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
+  backButton: {
+    marginLeft: 20,
+    marginTop: -20,
+  },
+  inputContainer: {
+    backgroundColor: "white",
+    borderTopRightRadius: 39,
+    borderTopLeftRadius: 39,
+    paddingTop: 51,
+    paddingHorizontal: 40,
+    height: "73%",
+  },
+  textContainer: {
+    position: "absolute",
+    top: 100,
+    left: 40,
+    alignItems: "flex-start",
+    zIndex: 1,
+    marginLeft: 41,
   },
   title: {
-    fontSize: 28,
+    fontSize: 45,
     fontWeight: "bold",
-    color: "#2E7D32",
-    marginBottom: 20,
+    color: "#fff",
+    marginLeft: 41,
   },
-  sectionTitle: {
+  signinContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 1,
+    marginLeft: 41,
+    marginBottom: 29,
+  },
+  accountText: {
     fontSize: 20,
+    color: "#FFFFFF",
+    fontWeight: "300",
+  },
+  signinLinkText: {
+    fontSize: 20,
+    color: "#c3fad9",
+    textDecorationLine: "underline",
     fontWeight: "bold",
-    color: "#2E7D32",
-    marginTop: 20,
-    marginBottom: 10,
   },
   label: {
     fontSize: 16,
     fontWeight: "bold",
     alignSelf: "flex-start",
-    color: "#444",
+    color: "#00723d",
     marginBottom: 5,
   },
   input: {
     width: "100%",
     backgroundColor: "#FFF",
     padding: 15,
-    borderRadius: 10,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "#E0EAE4",
-    fontSize: 16,
-  },
-  pickerContainer: {
-    width: "100%",
-    backgroundColor: "#FFF",
-    borderRadius: 10,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "#E0EAE4",
-  },
-  picker: {
-    width: "100%",
+    borderRadius: 19,
+    marginBottom: 15,
+    borderWidth: 2,
+    borderColor: "#00723d",
+    height: 60,
+    fontSize: 15,
+    color: "#00723d",
   },
   button: {
-    backgroundColor: "#64C23D",
+    backgroundColor: "#00723d",
     padding: 15,
-    borderRadius: 10,
+    borderRadius: 19,
     width: "100%",
     alignItems: "center",
+    marginBottom: 10,
+    height: 60,
     marginTop: 20,
+    zIndex: 1,
+  },
+  previousButton: {
+    backgroundColor: "#FFF",
+    padding: 15,
+    borderRadius: 19,
+    width: "100%",
+    alignItems: "center",
+    marginBottom: 10,
+    height: 60,
+    marginTop: 20,
+    borderWidth: 4,
+    borderColor: "#00723d",
   },
   buttonText: {
     color: "#FFF",
     fontSize: 18,
     fontWeight: "bold",
   },
-  linkText: {
-    color: "#64C23D",
-    fontSize: 16,
-    marginTop: 10,
+  previousButtonText: {
+    color: "#00723d",
+    fontSize: 18,
+    fontWeight: "bold",
   },
   errorText: {
     color: "#FF5252",
     fontSize: 14,
     marginBottom: 10,
     alignSelf: "flex-start",
+  },
+  radioContainer: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    marginBottom: 20,
+  },
+  role: {
+    fontSize: 18,
+    color: "#00723d",
+  },
+  selectedRole: {
+    fontSize: 18,
+    color: "#00723d",
+    fontWeight: "bold",
+  },
+  picker: {
+    width: "100%",
+  },
+  image: {
+    height: 382,
+    position: "absolute",
+    top: 380,
+    left: -38,
+    zIndex: 0,
   },
 });

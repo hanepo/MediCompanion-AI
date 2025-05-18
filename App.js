@@ -76,8 +76,16 @@ export default function App() {
           component={StartUpPage}
           options={{ headerShown: false }}
         />
-        <Stack.Screen name="Signin" component={SignInScreen} />
-        <Stack.Screen name="Signup" component={SignUpScreen} />
+        <Stack.Screen
+          name="Signin"
+          component={SignInScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="Signup"
+          component={SignUpScreen}
+          options={{ headerShown: false }}
+        />
         <Stack.Screen
           name="CareGiverSignup"
           component={CareGiverSignupScreen}

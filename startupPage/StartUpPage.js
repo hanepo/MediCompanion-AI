@@ -9,7 +9,7 @@ import FontAwesome from "@expo/vector-icons/FontAwesome";
 const logo = require("../assets/medicompanion-start-logo.png");
 const familyImage = require("../assets/family.png");
 
-const StartScreen = () => {
+const StartupScreen = () => {
   const navigation = useNavigation();
 
   const handleGetStarted = () => {
@@ -95,4 +95,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default StartScreen;
+export default StartupScreen;
