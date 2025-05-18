@@ -196,6 +196,7 @@ const SignUpScreen = () => {
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
+              placeholderTextColor="#00723d"
             />
             {errors.email && (
               <Text style={styles.errorText}>{errors.email}</Text>
@@ -225,6 +226,7 @@ const SignUpScreen = () => {
               placeholder="Enter your nickname"
               value={nickname}
               onChangeText={setNickname}
+              placeholderTextColor="#00723d"
             />
             {errors.nickname && (
               <Text style={styles.errorText}>{errors.nickname}</Text>
@@ -268,6 +270,7 @@ const SignUpScreen = () => {
               value={phoneNumber}
               onChangeText={setPhoneNumber}
               keyboardType="phone-pad"
+              placeholderTextColor="#00723d"
             />
             {errors.phoneNumber && (
               <Text style={styles.errorText}>{errors.phoneNumber}</Text>
@@ -280,6 +283,7 @@ const SignUpScreen = () => {
               onChangeText={setIcNumber}
               keyboardType="numeric"
               maxLength={12}
+              placeholderTextColor="#00723d"
             />
             {errors.icNumber && (
               <Text style={styles.errorText}>{errors.icNumber}</Text>
@@ -309,6 +313,7 @@ const SignUpScreen = () => {
               placeholder="Enter guardian's nickname"
               value={caregiverName}
               onChangeText={setCaregiverName}
+              placeholderTextColor="#00723d"
             />
             {errors.caregiverName && (
               <Text style={styles.errorText}>{errors.caregiverName}</Text>
@@ -320,6 +325,7 @@ const SignUpScreen = () => {
               value={caregiverPhone}
               onChangeText={setCaregiverPhone}
               keyboardType="phone-pad"
+              placeholderTextColor="#00723d"
             />
             {errors.caregiverPhone && (
               <Text style={styles.errorText}>{errors.caregiverPhone}</Text>
@@ -350,6 +356,7 @@ const SignUpScreen = () => {
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
+              placeholderTextColor="#00723d"
             />
             {errors.password && (
               <Text style={styles.errorText}>{errors.password}</Text>
@@ -361,6 +368,7 @@ const SignUpScreen = () => {
               value={confirmPassword}
               onChangeText={setConfirmPassword}
               secureTextEntry={!showPassword}
+              placeholderTextColor="#00723d"
             />
             {errors.confirmPassword && (
               <Text style={styles.errorText}>{errors.confirmPassword}</Text>
