@@ -17,6 +17,8 @@ import {
   where,
   getDocs,
   onSnapshot,
+  doc, // Import doc to get a single document for water intake
+  getDoc, // Import getDoc to get a single document for water intake
 } from "firebase/firestore";
 import { auth, db } from "../firebaseConfig";
 import moment from "moment";
@@ -27,9 +29,8 @@ import drop from "../assets/drop.png";
 import syrup_ml from "../assets/syrup(ml).png"; // Renamed to avoid special characters
 import syrup_spoon from "../assets/syrup(spoon).png"; // Renamed
 import injection from "../assets/injection.png";
-// If "Other" uses tablet.png, you already have it. If it's a unique image, import it too.
+import Colors from "../constants/Colors";
 
-// Create a mapping object to easily retrieve the image source
 const medicationIcons = {
   Tablet: tablet,
   Capsules: capsule,
@@ -37,20 +38,16 @@ const medicationIcons = {
   "Syrup (ml)": syrup_ml,
   "Syrup (spoon)": syrup_spoon,
   Injection: injection,
-  Other: tablet, // Assuming 'Other' also uses the tablet icon as per your TypeList
+  Other: tablet,
 };
 
-// Icons and Images
-const logo = require("../assets/appbar-logo.png"); // Replace with your logo
-const profileIcon = require("../assets/profile.png"); // Replace with your profile icon
-const medicineIcon = require("../assets/medicine.png"); // Replace with your medicine icon
-const doctorIcon = require("../assets/doctor.png"); // Replace with your doctor icon
-const happyIcon = require("../assets/happy.png"); // Replace with your happy emotion icon
-const neutralIcon = require("../assets/moderate.png"); // Replace with your neutral emotion icon
-const sadIcon = require("../assets/sad.png"); // Replace with your sad emotion icon
+const logo = require("../assets/appbar-logo.png");
+const profileIcon = require("../assets/profile.png");
+const happyIcon = require("../assets/happy.png");
+const neutralIcon = require("../assets/moderate.png");
+const sadIcon = require("../assets/sad.png");
 const bannerBackground = require("../assets/banner-background.png");
 const nurseBanner = require("../assets/nurse.png");
-const pill = require("../assets/pill.png");
 const appointmentBg = require("../assets/appointment-image.png");
 
 const quotes = [
@@ -74,32 +71,35 @@ const HomeScreen = ({ navigation }) => {
     missedMedications: 0,
   });
   const [graphData, setGraphData] = useState(Array(7).fill(0));
-  const [yAxisTicks, setYAxisTicks] = useState([0, 1, 2]); // Default Y-axis values
+  const [yAxisTicks, setYAxisTicks] = useState([0, 1, 2]);
+  const [dailyProgress, setDailyProgress] = useState({
+    percentage: 0,
+    takenCount: 0,
+    totalCount: 0,
+  }); // New state for daily progress
 
   useEffect(() => {
-    // Select a random quote when the component loads
     setQuote(quotes[Math.floor(Math.random() * quotes.length)]);
 
-    // Fetch data with real-time listeners
     const unsubscribeMedications = fetchNextMedication();
     const unsubscribeAppointments = fetchNextAppointment();
     const unsubscribeAdherence = fetchAdherenceData();
     const unsubscribeAdherenceGraph = fetchMedicationAdherenceForGraph();
+    const unsubscribeDailyProgress = fetchDailyProgress(); // New call
 
-    // Cleanup Firestore listeners when component unmounts
     return () => {
       unsubscribeMedications && unsubscribeMedications();
       unsubscribeAppointments && unsubscribeAppointments();
       unsubscribeAdherence && unsubscribeAdherence();
       unsubscribeAdherenceGraph && unsubscribeAdherenceGraph();
+      unsubscribeDailyProgress && unsubscribeDailyProgress(); // New cleanup
     };
   }, []);
 
-  // ✅ **Ensure fetchNextMedication uses onSnapshot**
   const fetchNextMedication = () => {
     try {
       const user = auth.currentUser;
-      if (!user) return () => {}; // Return empty function if user is not logged in
+      if (!user) return () => {};
 
       const medicationsRef = collection(db, "users", user.uid, "medications");
       const q = query(
@@ -107,19 +107,16 @@ const HomeScreen = ({ navigation }) => {
         where("date", "==", moment().format("YYYY-MM-DD"))
       );
 
-      // Firestore real-time listener
       const unsubscribe = onSnapshot(q, (querySnapshot) => {
         const medications = [];
         querySnapshot.forEach((doc) => {
           medications.push({ id: doc.id, ...doc.data() });
         });
 
-        // Sort medications by time
         medications.sort((a, b) =>
           moment(a.time, "h:mm A").diff(moment(b.time, "h:mm A"))
         );
 
-        // Find the next medication based on the current time
         const now = moment();
         const nextMed = medications.find((med) =>
           moment(med.time, "h:mm A").isAfter(now)
@@ -128,14 +125,13 @@ const HomeScreen = ({ navigation }) => {
         setNextMedication(nextMed || null);
       });
 
-      return unsubscribe; // ✅ Return unsubscribe function
+      return unsubscribe;
     } catch (error) {
       console.error("Error fetching medications: ", error);
-      return () => {}; // Return empty function to prevent errors
+      return () => {};
     }
   };
 
-  // ✅ **Ensure fetchNextAppointment uses onSnapshot**
   const fetchNextAppointment = () => {
     try {
       const user = auth.currentUser;
@@ -163,7 +159,6 @@ const HomeScreen = ({ navigation }) => {
     }
   };
 
-  // ✅ Fetch adherence data for the last 7 days using onSnapshot
   const fetchAdherenceData = () => {
     try {
       const user = auth.currentUser;
@@ -193,16 +188,14 @@ const HomeScreen = ({ navigation }) => {
     }
   };
 
-  // ✅ Calculate adherence for the past 7 days
   const calculateAdherence = (medications) => {
-    const adherenceByDay = {}; // Store adherence per day
+    const adherenceByDay = {};
 
     for (let i = 0; i < 7; i++) {
       const date = moment().subtract(i, "days").format("YYYY-MM-DD");
       adherenceByDay[date] = { total: 0, taken: 0 };
     }
 
-    // Process each medication
     medications.forEach((med) => {
       const { date, taken } = med;
       if (adherenceByDay[date]) {
@@ -229,11 +222,10 @@ const HomeScreen = ({ navigation }) => {
       totalMedications,
       takenMedications,
       missedMedications: totalMedications - takenMedications,
-      adherenceByDay, // This can be used for a graph or chart
+      adherenceByDay,
     };
   };
 
-  // Fetch medication adherence for graph in real-time
   const fetchMedicationAdherenceForGraph = () => {
     try {
       const user = auth.currentUser;
@@ -251,10 +243,9 @@ const HomeScreen = ({ navigation }) => {
         });
 
         const adherenceData = calculateAdherenceForGraph(medications);
-        setGraphData(adherenceData); // Update graph data state
+        setGraphData(adherenceData);
 
-        // Set the correct y-axis values based on max adherence
-        const maxAdherence = Math.max(...adherenceData, 2); // Ensure at least 2 steps
+        const maxAdherence = Math.max(...adherenceData, 2);
         setYAxisTicks(Array.from({ length: maxAdherence + 1 }, (_, i) => i));
       });
 
@@ -265,7 +256,6 @@ const HomeScreen = ({ navigation }) => {
     }
   };
 
-  // Calculate adherence data for the last 7 days
   const calculateAdherenceForGraph = (medications) => {
     const adherenceData = Array(7).fill(0);
     const now = moment();
@@ -279,6 +269,97 @@ const HomeScreen = ({ navigation }) => {
 
     return adherenceData;
   };
+
+  // --- NEW: Fetch and Calculate Daily Progress ---
+  const fetchDailyProgress = () => {
+    try {
+      const user = auth.currentUser;
+      if (!user) return () => {};
+
+      const todayFormatted = moment().format("YYYY-MM-DD");
+      const waterGoal = 8; // Define your daily water intake goal
+
+      const medicationsRef = collection(db, "users", user.uid, "medications");
+      const medQuery = query(
+        medicationsRef,
+        where("date", "==", todayFormatted)
+      );
+
+      const waterDocRef = doc(
+        db,
+        "users",
+        user.uid,
+        "waterIntake",
+        todayFormatted
+      );
+
+      // Listen to both medications and water intake for real-time updates
+      const unsubscribeMedications = onSnapshot(medQuery, (querySnapshot) => {
+        let totalMedicationsToday = 0;
+        let takenMedicationsToday = 0;
+        querySnapshot.forEach((doc) => {
+          totalMedicationsToday++;
+          if (doc.data().taken) {
+            takenMedicationsToday++;
+          }
+        });
+
+        // Get current water intake from state or refetch if necessary (better to refetch here for real-time consistency)
+        getDoc(waterDocRef).then((waterSnap) => {
+          const waterTakenToday = waterSnap.exists()
+            ? waterSnap.data().amount
+            : 0;
+
+          const totalGoals = totalMedicationsToday + waterGoal;
+          const takenGoals = takenMedicationsToday + waterTakenToday;
+          const percentage =
+            totalGoals > 0 ? ((takenGoals / totalGoals) * 100).toFixed(0) : 0; // Fixed to 0 decimal places
+
+          setDailyProgress({
+            percentage: parseFloat(percentage),
+            takenCount: takenMedicationsToday + waterTakenToday,
+            totalCount: totalMedicationsToday + waterGoal,
+          });
+        });
+      });
+
+      const unsubscribeWater = onSnapshot(waterDocRef, (docSnap) => {
+        const waterTakenToday = docSnap.exists() ? docSnap.data().amount : 0;
+
+        // Get current medications data from state or refetch if necessary
+        getDocs(medQuery).then((querySnapshot) => {
+          let totalMedicationsToday = 0;
+          let takenMedicationsToday = 0;
+          querySnapshot.forEach((doc) => {
+            totalMedicationsToday++;
+            if (doc.data().taken) {
+              takenMedicationsToday++;
+            }
+          });
+
+          const totalGoals = totalMedicationsToday + waterGoal;
+          const takenGoals = takenMedicationsToday + waterTakenToday;
+          const percentage =
+            totalGoals > 0 ? ((takenGoals / totalGoals) * 100).toFixed(0) : 0;
+
+          setDailyProgress({
+            percentage: parseFloat(percentage),
+            takenCount: takenMedicationsToday + waterTakenToday,
+            totalCount: totalMedicationsToday + waterGoal,
+          });
+        });
+      });
+
+      return () => {
+        unsubscribeMedications();
+        unsubscribeWater();
+      };
+    } catch (error) {
+      console.error("Error fetching daily progress: ", error);
+      return () => {};
+    }
+  };
+  // --- END NEW ---
 
   return (
     <View style={{ flex: 1, backgroundColor: "#F5F8FC" }}>
@@ -334,12 +415,20 @@ const HomeScreen = ({ navigation }) => {
             <View style={styles.medicationBanner}>
               <View style={styles.imageContainer}>
                 <Image
-                  source={medicationIcons[nextMedication.type.name]} // Access via the medication type name
+                  source={
+                    medicationIcons[
+                      nextMedication.type?.name ||
+                        nextMedication.type ||
+                        "Other"
+                    ]
+                  } // Added fallback for type
                   style={styles.medicationIcon}
                 />
               </View>
               <View style={styles.medicationDetails}>
-                <Text style={styles.medicationDose}>{nextMedication.dose}</Text>
+                <Text style={styles.medicationDose}>
+                  {nextMedication.dose || "N/A"}
+                </Text>
                 <Text style={styles.medicationName}>{nextMedication.name}</Text>
                 <View style={styles.medicationTime}>
                   <MaterialIcons
@@ -402,8 +491,19 @@ const HomeScreen = ({ navigation }) => {
               <Text style={styles.viewMore}>View More</Text>
             </TouchableOpacity>
           </View>
-          <View style={styles.goalsBanner}>
-            <Text style={styles.goalsText}>Medicine Taken: 2/4</Text>
+
+          {/* Progress Bar */}
+          <View style={styles.progressBarBackground}>
+            <View
+              style={[
+                styles.progressBarFill,
+                { width: `${dailyProgress.percentage}%` },
+              ]}
+            >
+              <Text style={styles.percentageText}>
+                {dailyProgress.percentage}%
+              </Text>
+            </View>
           </View>
         </View>
         {/* Progress Graph */}
@@ -412,7 +512,6 @@ const HomeScreen = ({ navigation }) => {
             <Text style={styles.sectionTitle}>Progress Graph</Text>
           </View>
 
-          {/* Line Graph */}
           <LineChart
             data={{
               labels: graphData.map((_, index) =>
@@ -440,7 +539,6 @@ const HomeScreen = ({ navigation }) => {
             style={{ marginVertical: 8, borderRadius: 16 }}
           />
 
-          {/* Label inside a <Text> component */}
           <Text style={styles.graphLabel}>
             Medication Adherence (Last 7 Days)
           </Text>
@@ -577,12 +675,12 @@ const styles = StyleSheet.create({
     width: 90,
     height: 90,
     borderRadius: 22,
+    justifyContent: "center", // Center the image vertically
+    alignItems: "center", // Center the image horizontally
   },
   medicationIcon: {
     width: 46.3,
     height: 53.4,
-    marginHorizontal: "auto",
-    marginVertical: "auto",
     resizeMode: "contain",
   },
   medicationDetails: {
@@ -645,6 +743,8 @@ const styles = StyleSheet.create({
     height: 106,
     right: 20,
     bottom: 0,
+    zIndex: 0,
+    resizeMode: "contain",
   },
 
   // Goals Banner
@@ -663,7 +763,28 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "bold",
     color: "#333",
+    marginBottom: 10, // Added space below text for the progress bar
   },
+  // --- NEW Styles for Progress Bar ---
+  progressBarBackground: {
+    height: 66,
+    backgroundColor: "#eef0f4",
+    borderRadius: 35,
+    overflow: "hidden", // Ensures the fill stays within bounds
+  },
+  progressBarFill: {
+    height: "100%",
+    backgroundColor: Colors.PRIMARY, // Use a vibrant color for the fill
+    borderRadius: 35,
+    paddingLeft: 20,
+  },
+  percentageText: {
+    color: "white",
+    fontWeight: "900",
+    fontSize: 24,
+    marginVertical: "auto",
+  },
+  // --- END NEW Styles ---
 
   //Progression Graph
   progressGraph: {
@@ -677,7 +798,7 @@ const styles = StyleSheet.create({
   },
   graphBarContainer: {
     alignItems: "center",
-    width: "12%", // Adjust width based on the number of bars (7 bars = ~12% each)
+    width: "12%",
   },
   graphBar: {
     width: "80%",

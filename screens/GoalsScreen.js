@@ -15,7 +15,7 @@ import globalStyles from "../StyleFolder/stylesheet";
 import * as Animatable from "react-native-animatable";
 import { PieChart } from "react-native-chart-kit";
 
-const headerImage = require("../assets/user.png");
+const headerImage = require("../assets/profile.png");
 const medicationIcon = require("../assets/medicine.png");
 const waterIcon = require("../assets/water.png");
 const trophyIcon = require("../assets/trophy.png");

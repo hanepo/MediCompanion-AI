@@ -21,6 +21,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  ActivityIndicator, // Import ActivityIndicator
 } from "react-native";
 import { auth, db } from "../firebaseConfig";
 import { TypeList, WhenToTake } from "../constants/Options";
@@ -31,14 +32,18 @@ import {
 } from "../service/ConvertDateTime";
 import Colors from "./../constants/Colors";
 import moment from "moment"; // Import moment for date calculations
+import { useNavigation } from "@react-navigation/native";
 
 const addMedicationBanner = require("../assets/add-medication-banner.png");
 
 export default function AddMedicationForm() {
+  const navigation = useNavigation();
+
   const [formData, setFormData] = useState({});
   const [showStartDate, setShowStartDate] = useState(false);
   const [showEndDate, setShowEndDate] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+  const [isLoading, setIsLoading] = useState(false); // New state for loading
 
   const onHandleInputChange = (field, value) => {
     setFormData((prev) => ({
@@ -90,6 +95,8 @@ export default function AddMedicationForm() {
       Alert.alert("Incomplete Form", "Please fill in all fields.");
       return;
     }
+
+    setIsLoading(true); // Set loading to true before saving
 
     try {
       const batch = writeBatch(db);
@@ -149,11 +156,13 @@ export default function AddMedicationForm() {
 
       await batch.commit();
 
-      Alert.alert("Success", "Medication reminder(s) added and scheduled.");
-      setFormData({}); // Clear form
+      Alert.alert("Success", "Medication reminder(s) added and scheduled."); // Clear form
+      navigation.goBack();
     } catch (e) {
       console.error("Error saving medication:", e);
       Alert.alert("Error", "Failed to save medication: " + e.message);
+    } finally {
+      setIsLoading(false); // Set loading to false after saving (whether success or error)
     }
   };
 
@@ -346,8 +355,13 @@ export default function AddMedicationForm() {
       <TouchableOpacity
         style={[styles.buttonStyle, { marginTop: 15 }]}
         onPress={SaveMedication}
+        disabled={isLoading} // Disable button when loading
       >
-        <Text style={styles.buttonTextStyle}>Add New Reminder</Text>
+        {isLoading ? (
+          <ActivityIndicator color="#fff" /> // Show loading indicator
+        ) : (
+          <Text style={styles.buttonTextStyle}>Add New Reminder</Text>
+        )}
       </TouchableOpacity>
     </View>
   );

@@ -6,186 +6,264 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
+  Alert,
+  ActivityIndicator, // Import ActivityIndicator
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { doc, setDoc, collection, addDoc } from "firebase/firestore";
+import { collection, addDoc } from "firebase/firestore";
 import { auth, db } from "../firebaseConfig";
 import moment from "moment";
+import Colors from "../constants/Colors";
+import AntDesign from "@expo/vector-icons/AntDesign";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import Entypo from "@expo/vector-icons/Entypo";
+import { FontAwesome, FontAwesome5 } from "@expo/vector-icons";
+import FontAwesome6 from "@expo/vector-icons/FontAwesome6";
 
-const AddAppointment = ({ navigation }) => {
-  const [title, setTitle] = useState("");
-  const [date, setDate] = useState(new Date());
-  const [time, setTime] = useState(new Date());
-  const [location, setLocation] = useState("");
-  const [doctorName, setDoctorName] = useState("");
-  const [notes, setNotes] = useState("");
-  const [reminder, setReminder] = useState("30 minutes before");
+const reminderOptions = ["30 minutes before", "1 hour before", "1 day before"];
+
+export default function AddAppointment({ navigation }) {
+  const [formData, setFormData] = useState({});
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+  const [isLoading, setIsLoading] = useState(false); // New state for loading
+
+  const onChange = (field, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+  };
 
   const handleSave = async () => {
-    if (!title || !location) {
-      alert("Please fill in the required fields.");
+    const user = auth.currentUser;
+    if (!user) {
+      Alert.alert("Authentication Required", "Please log in first.");
       return;
     }
 
+    if (
+      !formData?.title ||
+      !formData?.location ||
+      !formData?.date ||
+      !formData?.time
+    ) {
+      Alert.alert("Incomplete Form", "Please fill in all required fields.");
+      return;
+    }
+
+    setIsLoading(true); // Set loading to true before saving
+
     const newAppointment = {
-      title,
-      date: moment(date).format("YYYY-MM-DD"),
-      time: moment(time).format("h:mm A"),
-      location,
-      doctorName,
-      notes,
-      reminder,
+      ...formData,
+      date: moment(formData.date).format("YYYY-MM-DD"),
+      time: moment(formData.time).format("h:mm A"),
+      reminder: formData?.reminder || "30 minutes before",
+      createdAt: new Date(),
+      userId: user.uid,
     };
 
     try {
-      const user = auth.currentUser;
-      if (user) {
-        await addDoc(
-          collection(db, "users", user.uid, "appointments"),
-          newAppointment
-        );
-        navigation.goBack(); // Navigate back to the ReminderScreen
-      }
+      await addDoc(
+        collection(db, "users", user.uid, "appointments"),
+        newAppointment
+      );
+      Alert.alert("Success", "Appointment saved.");
+      navigation.goBack();
     } catch (error) {
-      alert("Failed to save appointment: " + error.message);
+      console.error("Error saving appointment:", error); // Log the error for debugging
+      Alert.alert("Error", "Failed to save appointment: " + error.message);
+    } finally {
+      setIsLoading(false); // Set loading to false after saving (whether success or error)
     }
   };
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.header}>📅 Add Appointment</Text>
+      <Text style={styles.header}>Add Appointment</Text>
 
-      {/* Appointment Title */}
-      <TextInput
-        style={styles.input}
-        placeholder="Appointment Title"
-        value={title}
-        onChangeText={setTitle}
-      />
-
-      {/* Date Picker */}
-      <TouchableOpacity
-        style={styles.input}
-        onPress={() => setShowDatePicker(true)}
-      >
-        <Text>{moment(date).format("YYYY-MM-DD")}</Text>
-      </TouchableOpacity>
-      {showDatePicker && (
-        <DateTimePicker
-          value={date}
-          mode="date"
-          display="default"
-          onChange={(event, selectedDate) => {
-            setShowDatePicker(false);
-            if (selectedDate) {
-              setDate(selectedDate);
-            }
-          }}
+      <View style={styles.inputGroup}>
+        <MaterialIcons name="title" size={24} style={styles.icons} />
+        <TextInput
+          style={styles.input}
+          placeholder="Title"
+          value={formData?.title || ""}
+          onChangeText={(text) => onChange("title", text)}
         />
-      )}
+      </View>
 
-      {/* Time Picker */}
-      <TouchableOpacity
-        style={styles.input}
-        onPress={() => setShowTimePicker(true)}
-      >
-        <Text>{moment(time).format("h:mm A")}</Text>
-      </TouchableOpacity>
-      {showTimePicker && (
-        <DateTimePicker
-          value={time}
-          mode="time"
-          display="default"
-          onChange={(event, selectedTime) => {
-            setShowTimePicker(false);
-            if (selectedTime) {
-              setTime(selectedTime);
-            }
-          }}
-        />
-      )}
+      <View style={styles.dateInputGroup}>
+        <TouchableOpacity
+          style={[styles.inputGroup, { flex: 1 }]}
+          onPress={() => setShowDatePicker(true)}
+        >
+          <Ionicons name="calendar-outline" size={24} style={styles.icons} />
+          <Text style={styles.text}>
+            {formData?.date
+              ? moment(formData.date).format("YYYY-MM-DD")
+              : "Select Date"}
+          </Text>
+        </TouchableOpacity>
+        {showDatePicker && (
+          <DateTimePicker
+            value={formData?.date ? new Date(formData.date) : new Date()}
+            mode="date"
+            display="default"
+            onChange={(event, selectedDate) => {
+              if (selectedDate) onChange("date", selectedDate);
+              setShowDatePicker(false);
+            }}
+          />
+        )}
 
-      {/* Location */}
-      <TextInput
-        style={styles.input}
-        placeholder="Location (Clinic/Hospital Name or Address)"
-        value={location}
-        onChangeText={setLocation}
-      />
-
-      {/* Doctor's Name */}
-      <TextInput
-        style={styles.input}
-        placeholder="Doctor's Name (Optional)"
-        value={doctorName}
-        onChangeText={setDoctorName}
-      />
-
-      {/* Notes */}
-      <TextInput
-        style={styles.input}
-        placeholder="Notes (Extra details)"
-        value={notes}
-        onChangeText={setNotes}
-        multiline
-      />
-
-      {/* Reminder */}
-      <Text style={styles.label}>Set Reminder</Text>
-      <View style={styles.reminderContainer}>
-        {["30 minutes before", "1 hour before", "1 day before"].map(
-          (option) => (
-            <TouchableOpacity
-              key={option}
-              style={[
-                styles.reminderOption,
-                reminder === option && { backgroundColor: "#64C23D" },
-              ]}
-              onPress={() => setReminder(option)}
-            >
-              <Text
-                style={[
-                  styles.reminderText,
-                  reminder === option && { color: "#fff" },
-                ]}
-              >
-                {option}
-              </Text>
-            </TouchableOpacity>
-          )
+        <TouchableOpacity
+          style={[styles.inputGroup, { flex: 1 }]}
+          onPress={() => setShowTimePicker(true)}
+        >
+          <Ionicons name="timer-outline" size={24} style={styles.icons} />
+          <Text style={styles.text}>
+            {formData?.time
+              ? moment(formData.time).format("h:mm A")
+              : "Select Time"}
+          </Text>
+        </TouchableOpacity>
+        {showTimePicker && (
+          <DateTimePicker
+            value={formData?.time ? new Date(formData.time) : new Date()}
+            mode="time"
+            display="default"
+            onChange={(event, selectedTime) => {
+              if (selectedTime) onChange("time", selectedTime);
+              setShowTimePicker(false);
+            }}
+          />
         )}
       </View>
 
-      {/* Save Button */}
-      <TouchableOpacity style={styles.saveButton} onPress={handleSave}>
-        <Text style={styles.saveButtonText}>💾 Save Appointment</Text>
+      <View style={styles.inputGroup}>
+        <Entypo name="location" size={24} style={styles.icons} />
+        <TextInput
+          style={styles.input}
+          placeholder="Location"
+          value={formData?.location || ""}
+          onChangeText={(text) => onChange("location", text)}
+        />
+      </View>
+
+      <View style={styles.inputGroup}>
+        <FontAwesome6 name="user-doctor" size={24} style={styles.icons} />
+        <TextInput
+          style={styles.input}
+          placeholder="Doctor's Name (Optional)"
+          value={formData?.doctorName || ""}
+          onChangeText={(text) => onChange("doctorName", text)}
+        />
+      </View>
+
+      <View style={styles.inputGroup}>
+        <FontAwesome5 name="notes-medical" size={24} style={styles.icons} />
+        <TextInput
+          style={styles.input}
+          placeholder="Notes (Optional)"
+          value={formData?.notes || ""}
+          multiline
+          onChangeText={(text) => onChange("notes", text)}
+        />
+      </View>
+
+      <Text style={styles.label}>Reminder</Text>
+      <View style={styles.reminderContainer}>
+        {reminderOptions.map((option) => (
+          <TouchableOpacity
+            key={option}
+            style={[
+              styles.reminderOption,
+              formData?.reminder === option && {
+                backgroundColor: Colors.PRIMARY,
+              },
+            ]}
+            onPress={() => onChange("reminder", option)}
+          >
+            <Text
+              style={[
+                styles.reminderText,
+                formData?.reminder === option && { color: "#fff" },
+              ]}
+            >
+              {option}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <TouchableOpacity
+        style={styles.saveButton}
+        onPress={handleSave}
+        disabled={isLoading} // Disable button when loading
+      >
+        <View style={styles.buttonTextContainer}>
+          {isLoading ? (
+            <ActivityIndicator color="#fff" /> // Show loading indicator
+          ) : (
+            <>
+              <Entypo name="save" size={24} color="white" />
+              <Text style={styles.saveButtonText}> Save Appointment</Text>
+            </>
+          )}
+        </View>
       </TouchableOpacity>
     </ScrollView>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
-    padding: 20,
+    padding: 25,
   },
   header: {
-    fontSize: 24,
+    fontSize: 25,
     fontWeight: "bold",
-    marginBottom: 20,
+    color: Colors.PRIMARY,
+  },
+  inputGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.LIGHT_GRAY,
+    backgroundColor: "white",
+    marginTop: 10,
+  },
+  icons: {
+    color: Colors.PRIMARY,
+    borderRightWidth: 1,
+    paddingRight: 10,
+    borderRightColor: Colors.GRAY,
   },
   input: {
-    borderWidth: 1,
-    borderColor: "#E0E0E0",
-    borderRadius: 10,
-    padding: 15,
-    marginBottom: 15,
+    flex: 1,
+    marginLeft: 10,
+    fontSize: 16,
+  },
+  dateInputGroup: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 10,
+  },
+  text: {
+    fontSize: 16,
+    padding: 5,
+    flex: 1,
+    marginLeft: 10,
   },
   label: {
     fontSize: 16,
     fontWeight: "bold",
     marginBottom: 10,
+    color: Colors.PRIMARY,
+    marginTop: 10,
   },
   reminderContainer: {
     flexDirection: "row",
@@ -196,15 +274,21 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#E0E0E0",
+    borderColor: Colors.LIGHT_GRAY,
+    backgroundColor: "white",
   },
   reminderText: {
     fontSize: 14,
+    color: Colors.PRIMARY,
   },
   saveButton: {
-    backgroundColor: "#64C23D",
+    backgroundColor: Colors.PRIMARY,
     padding: 15,
     borderRadius: 10,
+    alignItems: "center",
+  },
+  buttonTextContainer: {
+    flexDirection: "row",
     alignItems: "center",
   },
   saveButtonText: {
@@ -213,5 +297,3 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
 });
-
-export default AddAppointment;
