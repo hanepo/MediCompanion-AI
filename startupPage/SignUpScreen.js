@@ -14,6 +14,7 @@ import { useNavigation } from "@react-navigation/native";
 import { firebase, db } from "../firebaseConfig";
 import { doc, setDoc } from "firebase/firestore";
 import FontAwesome5 from "@expo/vector-icons/FontAwesome5";
+import Entypo from "@expo/vector-icons/Entypo";
 
 const frontImage = require("../assets/signup-image.png");
 
@@ -36,7 +37,11 @@ const SignUpScreen = () => {
   const validateFields = () => {
     const newErrors = {};
     // Validation logic based on the current step
-    if (step === 1) {
+    if (step === 0) {
+      if (!role) {
+        newErrors.role = "Role selection is required.";
+      }
+    } else if (step === 1) {
       if (!email) {
         newErrors.email = "Email is required.";
       } else if (!/\S+@\S+\.\S+/.test(email)) {
@@ -158,14 +163,32 @@ const SignUpScreen = () => {
           <>
             <Text style={styles.label}>Are you a Patient or Caregiver?</Text>
             <View style={styles.radioContainer}>
-              <TouchableOpacity onPress={() => setRole("patient")}>
+              <TouchableOpacity
+                onPress={() => setRole("patient")}
+                style={
+                  role === "patient"
+                    ? styles.selectedRoleButton
+                    : styles.roleButton
+                }
+              >
                 <Text
                   style={role === "patient" ? styles.selectedRole : styles.role}
                 >
                   Patient
                 </Text>
+                {role === "patient" && (
+                  <Entypo name="check" size={24} color="white" />
+                )}
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => setRole("caregiver")}>
+
+              <TouchableOpacity
+                onPress={() => setRole("caregiver")}
+                style={
+                  role === "caregiver"
+                    ? styles.selectedRoleButton
+                    : styles.roleButton
+                }
+              >
                 <Text
                   style={
                     role === "caregiver" ? styles.selectedRole : styles.role
@@ -173,8 +196,15 @@ const SignUpScreen = () => {
                 >
                   Caregiver
                 </Text>
+                {role === "caregiver" && (
+                  <Entypo name="check" size={24} color="white" />
+                )}
               </TouchableOpacity>
             </View>
+
+            {errors.role && (
+              <Text style={styles.roleErrorText}>{errors.role}</Text>
+            )}
             <TouchableOpacity style={styles.button} onPress={handleNext}>
               <Text style={styles.buttonText}>Next</Text>
             </TouchableOpacity>
@@ -235,7 +265,7 @@ const SignUpScreen = () => {
             <Picker
               selectedValue={gender}
               onValueChange={(itemValue) => setGender(itemValue)}
-              style={styles.picker}
+              style={[styles.picker, { color: "#00723d" }]}
             >
               <Picker.Item label="Select Gender" value="" />
               <Picker.Item label="Male" value="Male" />
@@ -408,13 +438,11 @@ const styles = StyleSheet.create({
     marginLeft: 20,
     marginTop: -20,
   },
-  inputContainer: {
-    backgroundColor: "white",
-    borderTopRightRadius: 39,
-    borderTopLeftRadius: 39,
-    paddingTop: 51,
-    paddingHorizontal: 40,
-    height: "73%",
+  title: {
+    fontSize: 45,
+    fontWeight: "bold",
+    color: "#fff",
+    marginLeft: 41,
   },
   textContainer: {
     position: "absolute",
@@ -424,11 +452,10 @@ const styles = StyleSheet.create({
     zIndex: 1,
     marginLeft: 41,
   },
-  title: {
-    fontSize: 45,
-    fontWeight: "bold",
-    color: "#fff",
-    marginLeft: 41,
+  accountText: {
+    fontSize: 20,
+    color: "#FFFFFF",
+    fontWeight: "300",
   },
   signinContainer: {
     flexDirection: "row",
@@ -437,46 +464,76 @@ const styles = StyleSheet.create({
     marginLeft: 41,
     marginBottom: 29,
   },
-  accountText: {
-    fontSize: 20,
-    color: "#FFFFFF",
-    fontWeight: "300",
-  },
   signinLinkText: {
     fontSize: 20,
     color: "#c3fad9",
     textDecorationLine: "underline",
     fontWeight: "bold",
   },
+  inputContainer: {
+    backgroundColor: "white",
+    borderTopRightRadius: 39,
+    borderTopLeftRadius: 39,
+    paddingTop: 51,
+    paddingHorizontal: 40,
+    height: "73%",
+  },
   label: {
     fontSize: 16,
     fontWeight: "bold",
     alignSelf: "flex-start",
     color: "#00723d",
-    marginBottom: 5,
+    marginBottom: 10,
+  },
+  radioContainer: {
+    flexDirection: "column",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 40,
+    gap: 10,
+  },
+  roleButton: {
+    backgroundColor: "#00a85a",
+    width: "100%",
+    padding: 20,
+    height: 60,
+    borderRadius: 19,
+    justifyContent: "space-between",
+    display: "flex",
+    flexDirection: "row",
+    alignItems: "flex-start",
+  },
+  selectedRoleButton: {
+    backgroundColor: "#00a85a",
+    width: "100%",
+    padding: 20,
+    height: 60,
+    borderRadius: 19,
+    justifyContent: "space-between",
+    display: "flex",
+    flexDirection: "row",
+    alignItems: "flex-start",
+  },
+  role: {
+    fontSize: 16,
+    color: "#fff",
+  },
+  selectedRole: {
+    fontSize: 16,
+    color: "#fff",
+    fontWeight: "bold",
   },
   input: {
     width: "100%",
     backgroundColor: "#FFF",
     padding: 15,
     borderRadius: 19,
-    marginBottom: 15,
+    marginBottom: 20,
     borderWidth: 2,
     borderColor: "#00723d",
     height: 60,
     fontSize: 15,
     color: "#00723d",
-  },
-  button: {
-    backgroundColor: "#00723d",
-    padding: 15,
-    borderRadius: 19,
-    width: "100%",
-    alignItems: "center",
-    marginBottom: 10,
-    height: 60,
-    marginTop: 20,
-    zIndex: 1,
   },
   previousButton: {
     backgroundColor: "#FFF",
@@ -490,38 +547,41 @@ const styles = StyleSheet.create({
     borderWidth: 4,
     borderColor: "#00723d",
   },
-  buttonText: {
-    color: "#FFF",
+  previousButtonText: {
+    color: "#00723d",
     fontSize: 18,
     fontWeight: "bold",
   },
-  previousButtonText: {
-    color: "#00723d",
+  button: {
+    backgroundColor: "#00723d",
+    padding: 15,
+    borderRadius: 19,
+    width: "100%",
+    alignItems: "center",
+    height: 60,
+    zIndex: 1,
+  },
+  picker: {
+    width: "100%",
+  },
+  buttonText: {
+    color: "#FFF",
     fontSize: 18,
     fontWeight: "bold",
   },
   errorText: {
     color: "#FF5252",
     fontSize: 14,
-    marginBottom: 10,
+    marginTop: -15,
+    marginBottom: 5,
     alignSelf: "flex-start",
   },
-  radioContainer: {
-    flexDirection: "row",
-    justifyContent: "space-around",
+  roleErrorText: {
+    color: "#FF5252",
+    fontSize: 14,
+    marginTop: -35,
     marginBottom: 20,
-  },
-  role: {
-    fontSize: 18,
-    color: "#00723d",
-  },
-  selectedRole: {
-    fontSize: 18,
-    color: "#00723d",
-    fontWeight: "bold",
-  },
-  picker: {
-    width: "100%",
+    alignSelf: "flex-start",
   },
   image: {
     height: 382,

@@ -18,6 +18,7 @@ import CareGiverSignupScreen from "./startupPage/CareGiverSignupScreen";
 import StartUpPage from "./startupPage/StartUpPage";
 
 import AddAppointment from "./screens/AppointmentForm";
+import AddMedication from "./screens/MedicationForm";
 
 // Import the AddAppointment screen
 import AdminDashboard from "./CareTakerPage/AdminDashboard";
@@ -108,6 +109,12 @@ export default function App() {
           name="AddAppointment"
           component={AddAppointment}
           options={{ title: "Add Appointment" }}
+        />
+        {/* Add Medication Screen */}
+        <Stack.Screen
+          name="AddMedication"
+          component={AddMedication}
+          options={{ title: "Add Medication" }}
         />
         {/* Admin Dashboard Screen */}
         <Stack.Screen

@@ -1,4 +1,5 @@
 import { StyleSheet } from "react-native";
+import Colors from "../constants/Colors";
 
 const globalStyles = StyleSheet.create({
   // App Bar
@@ -7,27 +8,25 @@ const globalStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: "white",
-    paddingTop: 60,
-    paddingHorizontal: 15,
+    paddingTop: 40,
+    paddingHorizontal: 20,
     paddingBottom: 15,
-    elevation: 3,
-    shadowColor: "#000",
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
   },
   logo: {
-    width: 40,
-    height: 40,
+    width: 67.6,
+    height: 50.7,
+    resizeMode: "contain",
   },
   appBarTitle: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: "bold",
-    color: "#2E7D32",
+    color: Colors.PRIMARY,
   },
   profileIcon: {
-    width: 40,
-    height: 40,
+    width: 53.6,
+    height: 55.1,
     borderRadius: 20,
+    resizeMode: "contain",
   },
 
   //Banner

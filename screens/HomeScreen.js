@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Image,
   Dimensions,
+  ImageBackground,
 } from "react-native";
 import globalStyles from "../StyleFolder/stylesheet";
 import {
@@ -19,15 +20,38 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "../firebaseConfig";
 import moment from "moment";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import tablet from "../assets/tablet.png";
+import capsule from "../assets/capsule.png";
+import drop from "../assets/drop.png";
+import syrup_ml from "../assets/syrup(ml).png"; // Renamed to avoid special characters
+import syrup_spoon from "../assets/syrup(spoon).png"; // Renamed
+import injection from "../assets/injection.png";
+// If "Other" uses tablet.png, you already have it. If it's a unique image, import it too.
+
+// Create a mapping object to easily retrieve the image source
+const medicationIcons = {
+  Tablet: tablet,
+  Capsules: capsule,
+  Drops: drop,
+  "Syrup (ml)": syrup_ml,
+  "Syrup (spoon)": syrup_spoon,
+  Injection: injection,
+  Other: tablet, // Assuming 'Other' also uses the tablet icon as per your TypeList
+};
 
 // Icons and Images
-const logo = require("../assets/dependability.png"); // Replace with your logo
-const profileIcon = require("../assets/user.png"); // Replace with your profile icon
+const logo = require("../assets/appbar-logo.png"); // Replace with your logo
+const profileIcon = require("../assets/profile.png"); // Replace with your profile icon
 const medicineIcon = require("../assets/medicine.png"); // Replace with your medicine icon
 const doctorIcon = require("../assets/doctor.png"); // Replace with your doctor icon
-const happyIcon = require("../assets/smiley.png"); // Replace with your happy emotion icon
-const neutralIcon = require("../assets/neutral-face.png"); // Replace with your neutral emotion icon
+const happyIcon = require("../assets/happy.png"); // Replace with your happy emotion icon
+const neutralIcon = require("../assets/moderate.png"); // Replace with your neutral emotion icon
 const sadIcon = require("../assets/sad.png"); // Replace with your sad emotion icon
+const bannerBackground = require("../assets/banner-background.png");
+const nurseBanner = require("../assets/nurse.png");
+const pill = require("../assets/pill.png");
+const appointmentBg = require("../assets/appointment-image.png");
 
 const quotes = [
   "Small steps every day lead to big results over time. Stay consistent!",
@@ -261,7 +285,6 @@ const HomeScreen = ({ navigation }) => {
       {/* App Bar */}
       <View style={globalStyles.appBar}>
         <Image source={logo} style={globalStyles.logo} />
-        <Text style={globalStyles.appBarTitle}>Home</Text>
         <TouchableOpacity onPress={() => navigation.navigate("UserProfile")}>
           <Image source={profileIcon} style={globalStyles.profileIcon} />
         </TouchableOpacity>
@@ -270,22 +293,35 @@ const HomeScreen = ({ navigation }) => {
       {/* Content */}
       <ScrollView contentContainerStyle={styles.container}>
         {/* Welcome Banner */}
-        <View style={styles.welcomeBanner}>
-          <Text style={styles.welcomeText}>
-            Hi User, How are you feeling today?
-          </Text>
-          <View style={styles.emotionContainer}>
-            <TouchableOpacity>
-              <Image source={happyIcon} style={styles.emotionIcon} />
-            </TouchableOpacity>
-            <TouchableOpacity>
-              <Image source={neutralIcon} style={styles.emotionIcon} />
-            </TouchableOpacity>
-            <TouchableOpacity>
-              <Image source={sadIcon} style={styles.emotionIcon} />
-            </TouchableOpacity>
-          </View>
+        <View style={styles.fullBanner}>
+          <Image source={nurseBanner} style={styles.nurseImage} />
+          <ImageBackground
+            source={bannerBackground}
+            style={styles.welcomeBanner}
+            imageStyle={{ borderRadius: 19 }}
+          >
+            <View>
+              <Text style={styles.hiText}>
+                Hi, <Text style={styles.userText}>User</Text>
+              </Text>
+              <Text style={styles.welcomeText}>Welcome Back!</Text>
+              <Text style={styles.feelingText}>How are you feeling today?</Text>
+            </View>
+
+            <View style={styles.emotionContainer}>
+              <TouchableOpacity>
+                <Image source={happyIcon} style={styles.emotionIcon} />
+              </TouchableOpacity>
+              <TouchableOpacity>
+                <Image source={neutralIcon} style={styles.emotionIcon} />
+              </TouchableOpacity>
+              <TouchableOpacity>
+                <Image source={sadIcon} style={styles.emotionIcon} />
+              </TouchableOpacity>
+            </View>
+          </ImageBackground>
         </View>
+
         {/* Medication Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -296,10 +332,23 @@ const HomeScreen = ({ navigation }) => {
           </View>
           {nextMedication ? (
             <View style={styles.medicationBanner}>
-              <Image source={medicineIcon} style={styles.medicationIcon} />
+              <View style={styles.imageContainer}>
+                <Image
+                  source={medicationIcons[nextMedication.type.name]} // Access via the medication type name
+                  style={styles.medicationIcon}
+                />
+              </View>
               <View style={styles.medicationDetails}>
+                <Text style={styles.medicationDose}>{nextMedication.dose}</Text>
                 <Text style={styles.medicationName}>{nextMedication.name}</Text>
-                <Text style={styles.medicationTime}>{nextMedication.time}</Text>
+                <View style={styles.medicationTime}>
+                  <MaterialIcons
+                    name="access-time-filled"
+                    size={20}
+                    color="black"
+                  />
+                  <Text>{nextMedication.time}</Text>
+                </View>
               </View>
             </View>
           ) : (
@@ -318,15 +367,26 @@ const HomeScreen = ({ navigation }) => {
           </View>
           {nextAppointment ? (
             <View style={styles.appointmentBanner}>
-              <Image source={doctorIcon} style={styles.appointmentIcon} />
               <View style={styles.appointmentDetails}>
+                <Text style={styles.appointmentDoctor}>
+                  {nextAppointment.doctorName}, {nextAppointment.location}
+                </Text>
                 <Text style={styles.appointmentText}>
-                  {nextAppointment.title} - {nextAppointment.location}
+                  {nextAppointment.title}
                 </Text>
-                <Text style={styles.appointmentTime}>
-                  {moment(nextAppointment.time, "h:mm A").format("h:mm A")}
-                </Text>
+                <View style={styles.appointmentTime}>
+                  <MaterialIcons
+                    name="access-time-filled"
+                    size={20}
+                    color="black"
+                  />
+                  <Text style={styles.appointmentDoctor}>
+                    {moment(nextAppointment.date).format("Do MMMM YYYY")},{" "}
+                    {moment(nextAppointment.time, "h:mm A").format("h:mm A")}
+                  </Text>
+                </View>
               </View>
+              <Image source={appointmentBg} style={styles.appointmentImage} />
             </View>
           ) : (
             <Text style={styles.noAppointmentText}>
@@ -432,38 +492,54 @@ export default HomeScreen;
 const styles = StyleSheet.create({
   // Container
   container: {
-    padding: 20,
+    paddingHorizontal: 22,
+    backgroundColor: "white",
   },
 
   // Welcome Banner
+  fullBanner: {},
+  nurseImage: {
+    width: 86.7,
+    height: 68.1,
+    marginBottom: -19,
+    zIndex: 3,
+    marginLeft: 142,
+  },
   welcomeBanner: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
     padding: 20,
-    borderRadius: 15,
+    borderRadius: 19,
     marginBottom: 20,
-    shadowColor: "#A6D49F",
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: "#E0EAE4",
+    height: 145,
+  },
+  hiText: {
+    fontSize: 27,
+    color: "white",
+  },
+  userText: {
+    fontSize: 27,
+    fontWeight: "bold",
+    color: "white",
   },
   welcomeText: {
-    fontSize: 18,
-    fontWeight: "bold",
+    fontSize: 27,
     color: "#333",
-    flex: 1,
+    color: "white",
+  },
+  feelingText: {
+    fontSize: 14,
+    color: "white",
   },
   emotionContainer: {
     flexDirection: "row",
-    gap: 10,
+    gap: 3,
   },
   emotionIcon: {
-    width: 30,
-    height: 30,
+    width: 44,
+    height: 44,
+    resizeMode: "contain",
   },
 
   // Section Header
@@ -477,46 +553,57 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   sectionTitle: {
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: "bold",
-    color: "#2E7D32",
+    color: "#00723d",
   },
   viewMore: {
     fontSize: 16,
-    color: "#64C23D",
-    fontWeight: "bold",
+    color: "#00a85a",
   },
 
   // Medication Banner
   medicationBanner: {
+    height: 122.2,
+    backgroundColor: "#eef0f4",
+    padding: 20,
+    borderRadius: 35,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    padding: 15,
-    borderRadius: 15,
-    shadowColor: "#A6D49F",
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: "#E0EAE4",
+    gap: 18,
+  },
+  imageContainer: {
+    backgroundColor: "white",
+    width: 90,
+    height: 90,
+    borderRadius: 22,
   },
   medicationIcon: {
-    width: 40,
-    height: 40,
-    marginRight: 10,
+    width: 46.3,
+    height: 53.4,
+    marginHorizontal: "auto",
+    marginVertical: "auto",
+    resizeMode: "contain",
   },
   medicationDetails: {
     flex: 1,
   },
+  medicationDose: {
+    fontSize: 15,
+    color: "black",
+  },
   medicationName: {
-    fontSize: 18,
+    fontSize: 24,
     fontWeight: "bold",
-    color: "#333",
+    color: "black",
   },
   medicationTime: {
-    fontSize: 16,
-    color: "#555",
+    fontSize: 15,
+    color: "black",
+    flexDirection: "row",
+    justifyContent: "flex-start",
+    alignItems: "center",
+    gap: 5,
   },
   noMedicationText: {
     textAlign: "center",
@@ -527,34 +614,37 @@ const styles = StyleSheet.create({
 
   // Appointment Banner
   appointmentBanner: {
+    height: 122.2,
+    backgroundColor: "#eef0f4",
+    padding: 20,
+    borderRadius: 35,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    padding: 15,
-    borderRadius: 15,
-    shadowColor: "#A6D49F",
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: "#E0EAE4",
+    gap: 18,
   },
-  appointmentIcon: {
-    width: 40,
-    height: 40,
-    marginRight: 10,
+  appointmentDoctor: {
+    fontSize: 15,
+    color: "black",
   },
   appointmentDetails: {
     flex: 1,
   },
   appointmentText: {
-    fontSize: 18,
+    fontSize: 24,
     fontWeight: "bold",
-    color: "#333",
+    color: "black",
   },
   appointmentTime: {
-    fontSize: 16,
-    color: "#555",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  appointmentImage: {
+    position: "absolute",
+    width: 91.7,
+    height: 106,
+    right: 20,
+    bottom: 0,
   },
 
   // Goals Banner

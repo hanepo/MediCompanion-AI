@@ -26,6 +26,26 @@ import {
 import { auth, db } from "../firebaseConfig";
 import moment from "moment";
 import globalStyles from "../StyleFolder/stylesheet";
+import Colors from "../constants/Colors";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import tablet from "../assets/tablet.png";
+import capsule from "../assets/capsule.png";
+import drop from "../assets/drop.png";
+import syrup_ml from "../assets/syrup(ml).png"; // Renamed to avoid special characters
+import syrup_spoon from "../assets/syrup(spoon).png"; // Renamed
+import injection from "../assets/injection.png";
+// If "Other" uses tablet.png, you already have it. If it's a unique image, import it too.
+
+// Create a mapping object to easily retrieve the image source
+const medicationIcons = {
+  Tablet: tablet,
+  Capsules: capsule,
+  Drops: drop,
+  "Syrup (ml)": syrup_ml,
+  "Syrup (spoon)": syrup_spoon,
+  Injection: injection,
+  Other: tablet, // Assuming 'Other' also uses the tablet icon as per your TypeList
+};
 
 const { width } = Dimensions.get("screen");
 
@@ -36,10 +56,10 @@ const medicineList = [
   { id: 3, name: "Metformin" },
   { id: 4, name: "Ibuprofen" },
   { id: 5, name: "Amoxicillin" },
-  { id: 6, name: "Nigger" },
+  { id: 6, name: "Geet" },
 ];
 
-const headerImage = require("../assets/user.png");
+const headerImage = require("../assets/profile.png");
 const medicineIcon = require("../assets/medicine.png");
 const appointmentIcon = require("../assets/calendar.png");
 
@@ -290,7 +310,7 @@ const ReminderScreen = ({ navigation }) => {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#F5F8FC" }}>
+    <View style={{ flex: 1, backgroundColor: "white" }}>
       {/* App Bar */}
       <View style={globalStyles.appBar}>
         <Text style={globalStyles.appBarTitle}>Reminder</Text>
@@ -312,7 +332,7 @@ const ReminderScreen = ({ navigation }) => {
               key={index}
               style={[
                 styles.dateItem,
-                isSelected && { backgroundColor: "#64C23D" },
+                isSelected && { backgroundColor: Colors.PRIMARY },
               ]}
               onPress={() => handleDateSelect(item.date)}
             >
@@ -321,9 +341,16 @@ const ReminderScreen = ({ navigation }) => {
               >
                 {item.weekday}
               </Text>
-              <Text style={[styles.dateDay, isSelected && { color: "#fff" }]}>
-                {item.day}
-              </Text>
+              <View
+                style={[
+                  styles.dateContainer,
+                  isSelected && { backgroundColor: "#00a85a" },
+                ]}
+              >
+                <Text style={[styles.dateDay, isSelected && { color: "#FFF" }]}>
+                  {item.day}
+                </Text>
+              </View>
             </TouchableOpacity>
           );
         })}
@@ -332,23 +359,38 @@ const ReminderScreen = ({ navigation }) => {
       {/* Content */}
       <ScrollView contentContainerStyle={styles.container}>
         {/* Medication Section */}
-        <Text style={styles.header}>💊 Medication Reminders</Text>
-
-        {/* Add Medication Button */}
-        <TouchableOpacity
-          style={styles.addMedicationButton}
-          onPress={() => setIsModalVisible(true)}
-        >
-          <Text style={styles.addMedicationButtonText}>➕ Add Medication</Text>
-        </TouchableOpacity>
+        <View style={styles.headerView}>
+          <Text style={styles.header}>Medication</Text>
+          {/* Add Medication Button */}
+          <TouchableOpacity
+            /*onPress={() => setIsModalVisible(true)}*/
+            onPress={() => navigation.navigate("AddMedication")}
+          >
+            <MaterialIcons name="add-circle" size={30} color={Colors.PRIMARY} />
+          </TouchableOpacity>
+        </View>
 
         {/* Medication List */}
         {medications.map((med) => (
-          <View key={med.firestoreId} style={styles.medicationCard}>
-            <Image source={medicineIcon} style={styles.medicationIcon} />
+          <View key={med.firestoreId} style={styles.medicationBanner}>
+            <View style={styles.imageContainer}>
+              <Image
+                source={medicationIcons[med.type.name]} // Access via the medication type name
+                style={styles.medicationIcon}
+              />
+            </View>
             <View style={styles.medicationDetails}>
+              <Text style={styles.medicationDose}>{med.dose}</Text>
               <Text style={styles.medicationName}>{med.name}</Text>
-              <Text style={styles.medicationTime}>{med.time}</Text>
+              <View style={styles.medicationTime}>
+                {/* You might need to import MaterialIcons if you want to use it */}
+                <MaterialIcons
+                  name="access-time-filled"
+                  size={20}
+                  color="black"
+                />
+                <Text>{med.time}</Text>
+              </View>
             </View>
             <TouchableOpacity
               style={[
@@ -357,9 +399,7 @@ const ReminderScreen = ({ navigation }) => {
               ]}
               onPress={() => toggleMedicationStatus(med.firestoreId)}
             >
-              <Text style={styles.statusText}>
-                {med.taken ? "✔ Taken" : "❌ Missed"}
-              </Text>
+              <Text style={styles.statusText}>{med.taken ? "✔" : "❌"}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.deleteButton}
@@ -532,26 +572,47 @@ const styles = StyleSheet.create({
   },
   dateItem: {
     alignItems: "center",
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#E0EAE4",
+    borderRadius: 22,
     marginHorizontal: 5,
+    justifyContent: "space-between",
+    backgroundColor: "#9ad6ba",
+    width: 52.8,
+    height: 82,
+    gap: 2,
+    flexDirection: "column",
   },
   dateWeekday: {
     fontSize: 14,
-    color: "#555",
+    color: "black",
+    fontWeight: "bold",
+    marginBottom: 0,
+    marginTop: 8,
+  },
+  dateContainer: {
+    backgroundColor: "#bbefd7",
+    width: "100%",
+    height: 58,
+    borderRadius: 22,
+    paddingHorizontal: "auto",
+    paddingVertical: "auto",
+    alignItems: "center",
+    justifyContent: "center",
   },
   dateDay: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#333",
+    fontSize: 27,
+    fontWeight: "900",
+    color: "#000",
+  },
+  headerView: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
   header: {
-    fontSize: 24,
+    fontSize: 21,
     fontWeight: "bold",
-    color: "#2E7D32",
-    marginVertical: 20,
+    color: Colors.PRIMARY,
+    marginBottom: 10,
   },
   addMedicationButton: {
     backgroundColor: "#64C23D",
@@ -721,5 +782,55 @@ const styles = StyleSheet.create({
   timePickerText: {
     fontSize: 16,
     color: "#555",
+  },
+  // Medication Banner
+  medicationBanner: {
+    height: 122.2,
+    backgroundColor: "#eef0f4",
+    padding: 20,
+    borderRadius: 35,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 18,
+    marginBottom: 10,
+  },
+  imageContainer: {
+    backgroundColor: "white",
+    width: 90,
+    height: 90,
+    borderRadius: 22,
+  },
+  medicationIcon: {
+    width: 46.3,
+    height: 53.4,
+    marginHorizontal: "auto",
+    marginVertical: "auto",
+    resizeMode: "contain",
+  },
+  medicationDetails: {
+    flex: 1,
+  },
+  medicationDose: {
+    fontSize: 15,
+    color: "black",
+  },
+  medicationName: {
+    fontSize: 24,
+    fontWeight: "bold",
+    color: "black",
+  },
+  medicationTime: {
+    fontSize: 15,
+    color: "black",
+    flexDirection: "row",
+    justifyContent: "flex-start",
+    alignItems: "center",
+    gap: 5,
+  },
+  noMedicationText: {
+    textAlign: "center",
+    color: "#888",
+    fontSize: 16,
+    marginTop: 10,
   },
 });

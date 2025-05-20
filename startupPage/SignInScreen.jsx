@@ -67,7 +67,7 @@ const SignInScreen = () => {
         onPress={() => navigation.goBack()}
         style={styles.backButton}
       >
-        <FontAwesome5 name="arrow-left" size={24} color="#c3fad9" />
+        <FontAwesome5 name="arrow-left" size={30} color="#c3fad9" />
       </TouchableOpacity>
 
       <View style={styles.textContainer}>
