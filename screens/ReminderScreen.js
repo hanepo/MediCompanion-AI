@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -10,7 +10,8 @@ import {
   Button,
   Dimensions,
   Alert,
-  TextInput, // Import TextInput for updating medication details
+  TextInput,
+  AppState,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import {
@@ -40,6 +41,7 @@ import injection from "../assets/injection.png";
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6";
 import EmptyState from "../components/EmptyState";
 import EmptyStateAppointment from "../components/EmptyStateAppointment";
+import { useIsFocused } from "@react-navigation/native";
 
 const appointmentBg = require("../assets/appointment-image.png");
 
@@ -58,7 +60,7 @@ const { width } = Dimensions.get("screen");
 const medicineList = [
   { id: 1, name: "Paracetamol", type: "Tablet" },
   { id: 2, name: "Aspirin", type: "Tablet" },
-  { id: 3, name: "Metformin", type: "Tablet" },
+  { id: 3, name: 3, name: "Metformin", type: "Tablet" },
   { id: 4, name: "Ibuprofen", type: "Capsules" },
   { id: 5, name: "Amoxicillin", type: "Syrup (ml)" },
   { id: 6, name: "Geet", type: "Drops" },
@@ -71,7 +73,7 @@ const ReminderScreen = ({ navigation }) => {
   const [appointments, setAppointments] = useState([]);
   const [waterIntake, setWaterIntake] = useState(0);
   const [isAddMedicationModalVisible, setIsAddMedicationModalVisible] =
-    useState(false); // Renamed for clarity
+    useState(false);
   const [selectedMedicine, setSelectedMedicine] = useState(null);
   const [selectedTime, setSelectedTime] = useState(new Date());
   const [showTimePicker, setShowTimePicker] = useState(false);
@@ -79,8 +81,10 @@ const ReminderScreen = ({ navigation }) => {
   const [medicineToDelete, setMedicineToDelete] = useState(null);
   const [selectedDate, setSelectedDate] = useState(moment().toDate());
   const scrollViewRef = useRef(null);
+  const dateItemRefs = useRef({});
+  const isFocused = useIsFocused();
+  const appState = useRef(AppState.currentState);
 
-  // New states for the Edit Medication Modal
   const [isEditMedicationModalVisible, setIsEditMedicationModalVisible] =
     useState(false);
   const [medicineToEdit, setMedicineToEdit] = useState(null);
@@ -89,7 +93,6 @@ const ReminderScreen = ({ navigation }) => {
   const [editMedicineTime, setEditMedicineTime] = useState(new Date());
   const [editMedicineDose, setEditMedicineDose] = useState("");
 
-  // New states for the Edit Appointment Modal
   const [isEditAppointmentModalVisible, setIsEditAppointmentModalVisible] =
     useState(false);
   const [appointmentToEdit, setAppointmentToEdit] = useState(null);
@@ -101,68 +104,178 @@ const ReminderScreen = ({ navigation }) => {
   const [showEditAppointmentTimePicker, setShowEditAppointmentTimePicker] =
     useState(false);
 
-  const dates = Array.from({ length: 30 }).map((_, index) => {
-    const date = moment().add(index - 7, "days");
-    return {
-      date: date.toDate(),
-      weekday: date.format("ddd"),
-      day: date.format("D"),
-    };
-  });
+  const generateDates = useCallback(() => {
+    const startOfWeek = moment().subtract(7, "days");
+    const endOfWeek = moment().add(7, "days");
+    const days = [];
+    let currentDay = moment(startOfWeek);
 
-  useEffect(() => {
-    if (scrollViewRef.current) {
-      const initialScrollIndex = 7;
-      scrollViewRef.current.scrollTo({
-        x: (width / 3) * initialScrollIndex,
-        animated: false,
+    while (currentDay.isSameOrBefore(endOfWeek)) {
+      const isToday = currentDay.isSame(moment(), "day");
+      days.push({
+        date: currentDay.toDate(),
+        weekday: isToday ? "Today" : currentDay.format("ddd"),
+        day: currentDay.format("D"),
       });
+      currentDay.add(1, "day");
     }
+    return days;
   }, []);
 
+  const [dates, setDates] = useState(generateDates());
+
+  const fetchData = useCallback(async () => {
+    try {
+      const user = auth.currentUser;
+      if (!user) {
+        console.log("No user logged in.");
+        return;
+      }
+
+      const uid = user.uid;
+      const formattedDate = moment(selectedDate).format("YYYY-MM-DD");
+
+      const medRef = collection(db, "users", uid, "medications");
+      const medQuery = query(medRef, where("date", "==", formattedDate));
+      const medSnap = await getDocs(medQuery);
+      const meds = medSnap.docs.map((doc) => ({
+        firestoreId: doc.id,
+        ...doc.data(),
+      }));
+      setMedications(meds);
+
+      const appRef = collection(db, "users", uid, "appointments");
+      const appQuery = query(appRef, where("date", "==", formattedDate));
+      const appSnap = await getDocs(appQuery);
+      const apps = appSnap.docs.map((doc) => ({
+        firestoreId: doc.id,
+        ...doc.data(),
+      }));
+      setAppointments(apps);
+
+      const waterDocRef = doc(db, "users", uid, "waterIntake", formattedDate);
+      const waterSnap = await getDoc(waterDocRef);
+      setWaterIntake(waterSnap.exists() ? waterSnap.data().amount : 0);
+    } catch (error) {
+      Alert.alert("Error", "Failed to fetch data: " + error.message);
+    }
+  }, [selectedDate]);
+
+  const scrollToToday = useCallback(() => {
+    const todayIndex = dates.findIndex((item) =>
+      moment(item.date).isSame(moment(), "day")
+    );
+
+    if (
+      todayIndex !== -1 &&
+      scrollViewRef.current &&
+      dateItemRefs.current[todayIndex]
+    ) {
+      const { width: screenWidth } = Dimensions.get("window");
+
+      setTimeout(() => {
+        dateItemRefs.current[todayIndex].measureLayout(
+          scrollViewRef.current,
+          (left, top, width, height) => {
+            const scrollToX = left - screenWidth / 2 + width / 2;
+            scrollViewRef.current.scrollTo({
+              x: scrollToX,
+              animated: true,
+            });
+            if (!moment(selectedDate).isSame(moment(), "day")) {
+              setSelectedDate(moment().toDate());
+            }
+          },
+          () => {
+            console.log("Measurement failed for today's date item.");
+          }
+        );
+      }, 100);
+    }
+  }, [dates, selectedDate]);
+
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const user = auth.currentUser;
-        if (!user) {
-          console.log("No user logged in.");
-          return;
+    // 1. Listener for when the screen gains focus (e.g., navigating from another tab)
+    const unsubscribeFocus = navigation.addListener("focus", () => {
+      setDates(generateDates());
+      scrollToToday();
+      fetchData();
+    });
+
+    // 2. Listener for AppState changes (e.g., app comes from background to foreground)
+    const handleAppStateChange = (nextAppState) => {
+      if (
+        appState.current.match(/inactive|background/) &&
+        nextAppState === "active"
+      ) {
+        if (isFocused) {
+          const currentToday = moment().startOf("day");
+          const currentSelectedDate = moment(selectedDate).startOf("day");
+
+          if (!currentSelectedDate.isSame(currentToday)) {
+            setDates(generateDates());
+            scrollToToday();
+          } else {
+            fetchData();
+          }
         }
+      }
+      appState.current = nextAppState;
+    };
+    const appStateSubscription = AppState.addEventListener(
+      "change",
+      handleAppStateChange
+    );
 
-        const uid = user.uid;
-        const formattedDate = moment(selectedDate).format("YYYY-MM-DD");
+    // 3. Listener for tapping the current tab icon (NEW!)
+    const unsubscribeTabPress = navigation.addListener("tabPress", (e) => {
+      // Check if the pressed tab is the 'Reminder' tab and if this screen is already focused
+      if (e.target.startsWith("Reminder") && isFocused) {
+        // Prevent default behavior if you want to completely override it
+        // e.preventDefault(); // Uncomment if you want to stop navigation from re-rendering the same screen
 
-        // Medications
-        const medRef = collection(db, "users", uid, "medications");
-        const medQuery = query(medRef, where("date", "==", formattedDate));
-        const medSnap = await getDocs(medQuery);
-        const meds = medSnap.docs.map((doc) => ({
-          firestoreId: doc.id,
-          ...doc.data(),
-        }));
-        setMedications(meds);
+        console.log("Reminder tab re-tapped while on ReminderScreen!");
+        setDates(generateDates());
+        scrollToToday();
+        fetchData();
+      }
+    });
 
-        // Appointments
-        const appRef = collection(db, "users", uid, "appointments");
-        const appQuery = query(appRef, where("date", "==", formattedDate));
-        const appSnap = await getDocs(appQuery);
-        const apps = appSnap.docs.map((doc) => ({
-          firestoreId: doc.id,
-          ...doc.data(),
-        }));
-        setAppointments(apps);
+    // 4. SetInterval for continuous day change detection (from previous response)
+    let intervalId;
+    if (isFocused) {
+      intervalId = setInterval(() => {
+        const currentToday = moment().startOf("day");
+        const currentSelectedDate = moment(selectedDate).startOf("day");
 
-        // Water Intake
-        const waterDocRef = doc(db, "users", uid, "waterIntake", formattedDate);
-        const waterSnap = await getDoc(waterDocRef);
-        setWaterIntake(waterSnap.exists() ? waterSnap.data().amount : 0);
-      } catch (error) {
-        Alert.alert("Error", "Failed to fetch data: " + error.message);
+        if (!currentSelectedDate.isSame(currentToday)) {
+          console.log("Day changed while on screen. Updating to today.");
+          setDates(generateDates());
+          scrollToToday();
+        }
+      }, 60000); // Check every minute (60,000 ms)
+    }
+
+    return () => {
+      unsubscribeFocus();
+      appStateSubscription.remove();
+      unsubscribeTabPress(); // Clean up the new tabPress listener
+      if (intervalId) {
+        clearInterval(intervalId);
       }
     };
+  }, [
+    navigation,
+    generateDates,
+    scrollToToday,
+    fetchData,
+    isFocused,
+    selectedDate,
+  ]);
 
+  useEffect(() => {
     fetchData();
-  }, [selectedDate]);
+  }, [selectedDate, fetchData]);
 
   const handleDateSelect = (date) => {
     setSelectedDate(date);
@@ -174,11 +287,10 @@ const ReminderScreen = ({ navigation }) => {
   };
 
   const handleEditTimeChange = (event, selected) => {
-    setShowTimePicker(false); // Use the same showTimePicker for simplicity or a new one
+    setShowTimePicker(false);
     if (selected) setEditMedicineTime(selected);
   };
 
-  // New function for handling edit appointment time change
   const handleEditAppointmentTimeChange = (event, selected) => {
     setShowEditAppointmentTimePicker(false);
     if (selected) setEditAppointmentTime(selected);
@@ -222,9 +334,8 @@ const ReminderScreen = ({ navigation }) => {
 
       await batch.commit();
       Alert.alert("Success", "Medication added for the next 30 days!");
-      setIsAddMedicationModalVisible(false); // Use the correct state
+      setIsAddMedicationModalVisible(false);
       setSelectedMedicine(null);
-      // Re-fetch data will be triggered by selectedDate useEffect
     } catch (error) {
       Alert.alert("Error", "Failed to add medication: " + error.message);
     }
@@ -237,34 +348,74 @@ const ReminderScreen = ({ navigation }) => {
       return;
     }
 
-    try {
-      const user = auth.currentUser;
-      if (!user) {
-        Alert.alert("Error", "No user logged in.");
-        return;
-      }
+    const user = auth.currentUser;
+    if (!user) {
+      Alert.alert("Error", "No user logged in.");
+      return;
+    }
 
-      const updatedStatus = !med.taken;
-      const takenTime = updatedStatus ? moment().format("HH:mm") : null;
+    const medRef = doc(db, "users", user.uid, "medications", id);
 
-      const medRef = doc(db, "users", user.uid, "medications", id);
-
-      await updateDoc(medRef, {
-        taken: updatedStatus,
-        takenTime,
-      });
-
-      setMedications((prev) =>
-        prev.map((m) =>
-          m.firestoreId === id ? { ...m, taken: updatedStatus, takenTime } : m
-        )
+    // If medication is currently taken and user wants to mark it as not taken
+    if (med.taken) {
+      Alert.alert(
+        "Confirm Undo", // Title of the alert
+        `Are you sure you want to mark "${med.name}" as not taken?`, // Message
+        [
+          {
+            text: "Cancel",
+            style: "cancel",
+            onPress: () => console.log("Undo cancelled"), // Optional: For debugging or specific action on cancel
+          },
+          {
+            text: "Confirm", // Button for confirmation
+            onPress: async () => {
+              try {
+                await updateDoc(medRef, {
+                  taken: false, // Mark as not taken
+                  takenTime: null, // Clear the taken time
+                });
+                setMedications((prev) =>
+                  prev.map((m) =>
+                    m.firestoreId === id
+                      ? { ...m, taken: false, takenTime: null }
+                      : m
+                  )
+                );
+                Alert.alert("Success", "Medication status updated.");
+              } catch (error) {
+                Alert.alert(
+                  "Error",
+                  "Failed to update medication: " + error.message
+                );
+              }
+            },
+            style: "destructive", // Make the "Confirm" button red (iOS) or visually distinct (Android)
+          },
+        ],
+        { cancelable: true } // Allow user to dismiss alert by tapping outside
       );
-    } catch (error) {
-      Alert.alert("Error", "Failed to update medication: " + error.message);
+    } else {
+      // If medication is not taken, mark it as taken immediately (no confirmation needed)
+      try {
+        await updateDoc(medRef, {
+          taken: true,
+          takenTime: moment().format("HH:mm"), // Set current time when marked taken
+        });
+        setMedications((prev) =>
+          prev.map((m) =>
+            m.firestoreId === id
+              ? { ...m, taken: true, takenTime: moment().format("HH:mm") }
+              : m
+          )
+        );
+        Alert.alert("Success", "Medication marked as taken.");
+      } catch (error) {
+        Alert.alert("Error", "Failed to update medication: " + error.message);
+      }
     }
   };
 
-  // --- NEW handleDeleteAllMedications function ---
   const handleDeleteAllMedications = async (medName, medType) => {
     try {
       const user = auth.currentUser;
@@ -288,9 +439,8 @@ const ReminderScreen = ({ navigation }) => {
 
       await batch.commit();
       Alert.alert("Success", "All related medications deleted.");
-      setIsEditMedicationModalVisible(false); // Close edit modal
-      // Trigger a re-fetch of data for the current selected date
-      setSelectedDate(new Date(selectedDate.getTime())); // A hack to re-trigger useEffect with selectedDate
+      setIsEditMedicationModalVisible(false);
+      setSelectedDate(new Date(selectedDate.getTime()));
     } catch (error) {
       Alert.alert(
         "Error",
@@ -299,7 +449,6 @@ const ReminderScreen = ({ navigation }) => {
     }
   };
 
-  // --- MODIFIED handleDeleteMedication (now handles single deletion) ---
   const handleDeleteMedication = async (id) => {
     try {
       const user = auth.currentUser;
@@ -311,7 +460,7 @@ const ReminderScreen = ({ navigation }) => {
       await deleteDoc(doc(db, "users", user.uid, "medications", id));
       setMedications((prev) => prev.filter((m) => m.firestoreId !== id));
       setIsDeleteModalVisible(false);
-      setIsEditMedicationModalVisible(false); // Close edit modal as well
+      setIsEditMedicationModalVisible(false);
       Alert.alert("Success", "Medication deleted.");
     } catch (error) {
       Alert.alert("Error", "Failed to delete medication: " + error.message);
@@ -347,30 +496,27 @@ const ReminderScreen = ({ navigation }) => {
 
       Alert.alert("Success", "Medication updated successfully!");
       setIsEditMedicationModalVisible(false);
-      // Re-fetch data for the current selected date to update the UI
-      // This will be triggered by the selectedDate useEffect, so no need to explicitly call fetchData
+      setSelectedDate(new Date(selectedDate.getTime()));
     } catch (error) {
       Alert.alert("Error", "Failed to update medication: " + error.message);
     }
   };
 
-  // Function to open the edit medication modal
   const openEditMedicationModal = (med) => {
     setMedicineToEdit(med);
     setEditMedicineName(med.name);
     setEditMedicineType(med.type || "Tablet");
-    setEditMedicineTime(moment(med.time, "h:mm A").toDate()); // Convert time string to Date object
+    setEditMedicineTime(moment(med.time, "h:mm A").toDate());
     setEditMedicineDose(med.dose || "");
     setIsEditMedicationModalVisible(true);
   };
 
-  // --- NEW: Handle Appointment Edit/Delete ---
   const openEditAppointmentModal = (appointment) => {
     setAppointmentToEdit(appointment);
     setEditAppointmentTitle(appointment.title);
     setEditAppointmentDoctorName(appointment.doctorName);
     setEditAppointmentLocation(appointment.location);
-    setEditAppointmentTime(moment(appointment.time, "h:mm A").toDate()); // Convert time string to Date object
+    setEditAppointmentTime(moment(appointment.time, "h:mm A").toDate());
     setIsEditAppointmentModalVisible(true);
   };
 
@@ -403,8 +549,7 @@ const ReminderScreen = ({ navigation }) => {
 
       Alert.alert("Success", "Appointment updated successfully!");
       setIsEditAppointmentModalVisible(false);
-      // Re-fetch data for the current selected date to update the UI
-      setSelectedDate(new Date(selectedDate.getTime())); // Trigger useEffect
+      setSelectedDate(new Date(selectedDate.getTime()));
     } catch (error) {
       Alert.alert("Error", "Failed to update appointment: " + error.message);
     }
@@ -420,7 +565,7 @@ const ReminderScreen = ({ navigation }) => {
 
       await deleteDoc(doc(db, "users", user.uid, "appointments", id));
       setAppointments((prev) => prev.filter((app) => app.firestoreId !== id));
-      setIsEditAppointmentModalVisible(false); // Close modal after deletion
+      setIsEditAppointmentModalVisible(false);
       Alert.alert("Success", "Appointment deleted.");
     } catch (error) {
       Alert.alert("Error", "Failed to delete appointment: " + error.message);
@@ -478,7 +623,6 @@ const ReminderScreen = ({ navigation }) => {
 
   return (
     <View style={{ backgroundColor: "white", flex: 1 }}>
-      {/* App Bar */}
       <View style={globalStyles.appBar}>
         <Text style={globalStyles.appBarTitle}>Reminder</Text>
         <TouchableOpacity onPress={() => navigation.navigate("UserProfile")}>
@@ -486,7 +630,6 @@ const ReminderScreen = ({ navigation }) => {
         </TouchableOpacity>
       </View>
 
-      {/* Scrollable Calendar */}
       <ScrollView
         horizontal
         ref={scrollViewRef}
@@ -495,17 +638,25 @@ const ReminderScreen = ({ navigation }) => {
       >
         {dates.map((item, index) => {
           const isSelected = moment(selectedDate).isSame(item.date, "day");
+          const isToday = moment().isSame(item.date, "day");
+
           return (
             <TouchableOpacity
               key={index}
+              ref={(el) => (dateItemRefs.current[index] = el)}
               style={[
                 styles.dateItem,
                 isSelected && { backgroundColor: Colors.PRIMARY },
+                isToday && styles.todayMark,
               ]}
               onPress={() => handleDateSelect(item.date)}
             >
               <Text
-                style={[styles.dateWeekday, isSelected && { color: "#fff" }]}
+                style={[
+                  styles.dateWeekday,
+                  isSelected && { color: "#fff" },
+                  isToday && styles.todayWeekdayText,
+                ]}
               >
                 {item.weekday}
               </Text>
@@ -513,9 +664,16 @@ const ReminderScreen = ({ navigation }) => {
                 style={[
                   styles.dateContainer,
                   isSelected && { backgroundColor: "#00a85a" },
+                  isToday && styles.todayDateContainer,
                 ]}
               >
-                <Text style={[styles.dateDay, isSelected && { color: "#FFF" }]}>
+                <Text
+                  style={[
+                    styles.dateDay,
+                    isSelected && { color: "#FFF" },
+                    isToday && styles.todayDateText,
+                  ]}
+                >
                   {item.day}
                 </Text>
               </View>
@@ -531,7 +689,7 @@ const ReminderScreen = ({ navigation }) => {
           <View style={styles.headerView}>
             <Text style={styles.header}>Medications</Text>
             <TouchableOpacity
-              onPress={() => setIsAddMedicationModalVisible(true)} // Use the state for the add modal
+              onPress={() => navigation.navigate("AddMedication")}
             >
               <MaterialIcons
                 name="add-circle"
@@ -572,6 +730,7 @@ const ReminderScreen = ({ navigation }) => {
                   onPress={() => toggleMedicationStatus(med.firestoreId)}
                   style={[
                     moment().isBefore(selectedDate, "day") && { opacity: 0.5 },
+                    styles.medTaken,
                   ]}
                   disabled={moment().isBefore(selectedDate, "day")}
                 >
@@ -1011,6 +1170,8 @@ const styles = StyleSheet.create({
     height: 82,
     gap: 2,
     flexDirection: "column",
+    overflow: "hidden",
+    padding: 0,
   },
   dateWeekday: {
     fontSize: 14,
@@ -1024,8 +1185,6 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 58,
     borderRadius: 22,
-    paddingHorizontal: "auto",
-    paddingVertical: "auto",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1033,7 +1192,28 @@ const styles = StyleSheet.create({
     fontSize: 27,
     fontWeight: "900",
     color: "#000",
+    marginTop: -6,
   },
+
+  // --- New Styles for Today's Date ---
+  todayMark: {
+    borderColor: "black", // A noticeable color for today's border
+    borderRightWidth: 3,
+    borderLeftWidth: 3,
+    borderTopWidth: 3,
+    borderBottomWidth: 8,
+  },
+  todayWeekdayText: {
+    marginTop: 5,
+  },
+  todayDateContainer: {
+    width: "100%",
+    height: 58,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  todayDateText: {},
 
   // Header Styles
   headerView: {

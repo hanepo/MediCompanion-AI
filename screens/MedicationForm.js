@@ -2,12 +2,14 @@ import AntDesign from "@expo/vector-icons/AntDesign";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   doc,
-  setDoc,
+  setDoc, // setDoc is imported but not used directly in this snippet, likely for other parts of your app
   collection,
-  writeBatch, // Import writeBatch
-  query, // Import query
-  where, // Import where
-  getDocs, // Import getDocs
+  writeBatch,
+  query,
+  where,
+  getDocs,
+  // Make sure to import `deleteDoc` if you implement delete functionality later
+  // deleteDoc,
 } from "firebase/firestore";
 import RNDateTimePicker from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
@@ -21,7 +23,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  ActivityIndicator, // Import ActivityIndicator
+  ActivityIndicator,
 } from "react-native";
 import { auth, db } from "../firebaseConfig";
 import { TypeList, WhenToTake } from "../constants/Options";
@@ -31,19 +33,33 @@ import {
   formatTime,
 } from "../service/ConvertDateTime";
 import Colors from "./../constants/Colors";
-import moment from "moment"; // Import moment for date calculations
-import { useNavigation } from "@react-navigation/native";
+import moment from "moment";
+import { useNavigation, useRoute } from "@react-navigation/native";
+
+// Import notification service functions
+import {
+  scheduleMedicationNotification,
+  cancelMedicationNotification,
+} from "../utils/notificationService";
 
 const addMedicationBanner = require("../assets/add-medication-banner.png");
 
 export default function AddMedicationForm() {
   const navigation = useNavigation();
+  const route = useRoute();
+  const { medicationId } = route.params || {};
 
-  const [formData, setFormData] = useState({});
-  const [showStartDate, setShowStartDate] = useState(false);
-  const [showEndDate, setShowEndDate] = useState(false);
+  const [formData, setFormData] = useState({
+    startDate: null,
+    endDate: null,
+    reminder: null,
+  });
+  const [showStartDatePicker, setShowStartDatePicker] = useState(false);
+  const [showEndDatePicker, setShowEndDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
-  const [isLoading, setIsLoading] = useState(false); // New state for loading
+  const [isLoading, setIsLoading] = useState(false);
+
+  const [tempPickerDate, setTempPickerDate] = useState(new Date());
 
   const onHandleInputChange = (field, value) => {
     setFormData((prev) => ({
@@ -55,7 +71,6 @@ export default function AddMedicationForm() {
   const getDoseUnitText = () => {
     switch (formData?.type?.name) {
       case "Tablet":
-        return "Pill(s)";
       case "Capsules":
         return "Pill(s)";
       case "Drops":
@@ -67,7 +82,6 @@ export default function AddMedicationForm() {
       case "Injection":
         return "Shots";
       case "Other":
-        return "Time(s)";
       default:
         return "Time(s)";
     }
@@ -84,85 +98,126 @@ export default function AddMedicationForm() {
       return;
     }
 
+    // Corrected validation: removed the duplicated line
     if (
       !formData?.name ||
       !formData?.type ||
       !formData?.dose ||
-      !formData?.startDate || // Now required
-      !formData?.endDate || // Now required
+      !formData?.startDate ||
+      !formData?.endDate ||
       !formData?.reminder
     ) {
       Alert.alert("Incomplete Form", "Please fill in all fields.");
       return;
     }
 
-    setIsLoading(true); // Set loading to true before saving
+    const startDateMoment = moment(formData.startDate);
+    const endDateMoment = moment(formData.endDate);
+
+    if (endDateMoment.isBefore(startDateMoment)) {
+      Alert.alert("Invalid Dates", "End Date cannot be before Start Date.");
+      return;
+    }
+
+    setIsLoading(true);
 
     try {
       const batch = writeBatch(db);
       const medicationsRef = collection(db, "users", user.uid, "medications");
 
-      // Generate a single unique ID for this medication series
-      const newMedicationId = doc(medicationsRef).id;
+      const seriesMedicationId = doc(medicationsRef).id;
 
-      // Calculate the number of days between start and end date
-      const startDate = moment(formData.startDate);
-      const endDate = moment(formData.endDate);
-      const daysDifference = endDate.diff(startDate, "days") + 1; // +1 to include the end date
+      const daysDifference = endDateMoment.diff(startDateMoment, "days") + 1;
 
-      // Ensure that reminder time is a valid Date object for moment formatting
-      const reminderTimeMoment = moment(formData.reminder, "h:mm A");
+      const reminderTimeStr = formData.reminder;
+      const reminderTimeMoment = moment(reminderTimeStr, "h:mm A");
 
-      // Get the dose unit text based on the selected type
       const doseUnit = getDoseUnitText();
-      const formattedDose = `${formData.dose} ${doseUnit}`; // Combine dose and unit
+      const formattedDose = `${formData.dose} ${doseUnit}`; // Corrected typo: formattedDosed to formattedDose
 
-      // Generate medications for the specified duration (up to 30 days as a common practice)
+      const addedMedicationDocRefs = [];
+
       for (let i = 0; i < Math.min(daysDifference, 30); i++) {
         const futureDate = moment(formData.startDate)
           .add(i, "days")
           .format("YYYY-MM-DD");
 
-        const newMedicationDocRef = doc(medicationsRef); // Let Firestore generate a new ID for each daily entry
+        const newMedicationDocRef = doc(medicationsRef);
 
-        batch.set(newMedicationDocRef, {
-          medicationId: newMedicationId, // Use the common ID for the series
+        const medicationEntryData = {
+          seriesMedicationId: seriesMedicationId,
           name: formData.name,
           type: formData.type,
-          dose: formattedDose, // Save the formatted dose here
+          dose: formattedDose, // Using the corrected variable name
           when: formData.when,
-          date: futureDate, // Store the date for each entry
-          time: reminderTimeMoment.format("h:mm A"), // Store formatted time
-          taken: false, // Default to not taken
+          date: futureDate,
+          time: reminderTimeMoment.format("h:mm A"),
+          taken: false,
           userId: user.uid,
           createdAt: new Date(),
-          docId: newMedicationDocRef.id,
+        };
+
+        batch.set(newMedicationDocRef, medicationEntryData);
+        addedMedicationDocRefs.push({
+          ref: newMedicationDocRef,
+          data: medicationEntryData,
         });
       }
 
-      // --- Logic to delete old medications (optional, but good for cleanup) ---
       const thirtyDaysAgo = moment().subtract(30, "days").format("YYYY-MM-DD");
-
       const oldMedicationsQuery = query(
         medicationsRef,
         where("date", "<", thirtyDaysAgo)
       );
-
       const oldMedicationsSnapshot = await getDocs(oldMedicationsQuery);
       oldMedicationsSnapshot.forEach((doc) => {
+        // if (doc.data().notificationId) {
+        //   cancelMedicationNotification(doc.data().notificationId);
+        // }
         batch.delete(doc.ref);
       });
-      // --- End of cleanup logic ---
 
       await batch.commit();
 
-      Alert.alert("Success", "Medication reminder(s) added and scheduled."); // Clear form
+      const updateNotificationIdBatch = writeBatch(db);
+      const notificationIdsToStore = []; // This was not being used to push to, adding it back for consistency if needed for logging
+
+      for (const { ref, data } of addedMedicationDocRefs) {
+        const medicationDateMoment = moment(data.date, "YYYY-MM-DD");
+        if (medicationDateMoment.isSameOrAfter(moment(), "day")) {
+          const notificationId = await scheduleMedicationNotification({
+            firestoreId: ref.id,
+            name: data.name,
+            time: data.time,
+          });
+
+          if (notificationId) {
+            updateNotificationIdBatch.update(ref, {
+              notificationId: notificationId,
+            });
+            notificationIdsToStore.push({
+              docId: ref.id,
+              notificationId: notificationId,
+            });
+          }
+        }
+      }
+
+      if (notificationIdsToStore.length > 0) {
+        await updateNotificationIdBatch.commit();
+        console.log(
+          "Updated Firestore with notification IDs:",
+          notificationIdsToStore
+        );
+      }
+
+      Alert.alert("Success", "Medication reminder(s) added and scheduled.");
       navigation.goBack();
     } catch (e) {
       console.error("Error saving medication:", e);
       Alert.alert("Error", "Failed to save medication: " + e.message);
     } finally {
-      setIsLoading(false); // Set loading to false after saving (whether success or error)
+      setIsLoading(false);
     }
   };
 
@@ -275,49 +330,67 @@ export default function AddMedicationForm() {
       <View style={styles.dateInputGroup}>
         <TouchableOpacity
           style={[styles.inputGroup, { flex: 1 }]}
-          onPress={() => setShowStartDate(true)}
+          onPress={() => {
+            setTempPickerDate(
+              formData.startDate ? new Date(formData.startDate) : new Date()
+            );
+            setShowStartDatePicker(true);
+          }}
         >
           <Ionicons name="calendar-outline" size={24} style={styles.icons} />
           <Text style={styles.text}>
-            {formatDateForText(formData?.startDate) || "Start Date"}
+            {formData.startDate
+              ? formatDateForText(formData.startDate)
+              : "Start Date"}
           </Text>
         </TouchableOpacity>
-        {showStartDate && (
+        {showStartDatePicker && (
           <RNDateTimePicker
             minimumDate={new Date()}
             onChange={(event, date) => {
               if (date) {
                 onHandleInputChange("startDate", formatDate(date));
+                if (
+                  formData.endDate &&
+                  moment(date).isAfter(moment(formData.endDate))
+                ) {
+                  onHandleInputChange("endDate", null);
+                }
               }
-              setShowStartDate(false);
+              setShowStartDatePicker(false);
             }}
-            value={
-              formData?.startDate ? new Date(formData.startDate) : new Date()
-            }
+            value={tempPickerDate}
           />
         )}
 
         <TouchableOpacity
           style={[styles.inputGroup, { flex: 1 }]}
-          onPress={() => setShowEndDate(true)}
+          onPress={() => {
+            setTempPickerDate(
+              formData.endDate ? new Date(formData.endDate) : new Date()
+            );
+            setShowEndDatePicker(true);
+          }}
         >
           <Ionicons name="calendar" size={24} style={styles.icons} />
           <Text style={styles.text}>
-            {formatDateForText(formData?.endDate) || "End Date"}
+            {formData.endDate
+              ? formatDateForText(formData.endDate)
+              : "End Date"}
           </Text>
         </TouchableOpacity>
-        {showEndDate && (
+        {showEndDatePicker && (
           <RNDateTimePicker
             minimumDate={
               formData?.startDate ? new Date(formData.startDate) : new Date()
-            } // End date cannot be before start date
+            }
             onChange={(event, date) => {
               if (date) {
                 onHandleInputChange("endDate", formatDate(date));
               }
-              setShowEndDate(false);
+              setShowEndDatePicker(false);
             }}
-            value={formData?.endDate ? new Date(formData.endDate) : new Date()}
+            value={tempPickerDate}
           />
         )}
       </View>
@@ -326,7 +399,14 @@ export default function AddMedicationForm() {
       <View style={styles.dateInputGroup}>
         <TouchableOpacity
           style={[styles.inputGroup, { flex: 1 }]}
-          onPress={() => setShowTimePicker(true)}
+          onPress={() => {
+            setTempPickerDate(
+              formData.reminder
+                ? moment(formData.reminder, "h:mm A").toDate()
+                : new Date()
+            );
+            setShowTimePicker(true);
+          }}
         >
           <Ionicons name="timer-outline" size={24} style={styles.icons} />
           <Text style={styles.text}>
@@ -343,11 +423,7 @@ export default function AddMedicationForm() {
             }
             setShowTimePicker(false);
           }}
-          value={
-            formData?.reminder
-              ? moment(formData.reminder, "h:mm A").toDate()
-              : new Date()
-          } // Use existing time if available
+          value={tempPickerDate}
         />
       )}
 
@@ -355,10 +431,10 @@ export default function AddMedicationForm() {
       <TouchableOpacity
         style={[styles.buttonStyle, { marginTop: 15 }]}
         onPress={SaveMedication}
-        disabled={isLoading} // Disable button when loading
+        disabled={isLoading}
       >
         {isLoading ? (
-          <ActivityIndicator color="#fff" /> // Show loading indicator
+          <ActivityIndicator color="#fff" />
         ) : (
           <Text style={styles.buttonTextStyle}>Add New Reminder</Text>
         )}

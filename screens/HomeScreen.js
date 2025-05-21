@@ -17,8 +17,8 @@ import {
   where,
   getDocs,
   onSnapshot,
-  doc, // Import doc to get a single document for water intake
-  getDoc, // Import getDoc to get a single document for water intake
+  doc,
+  getDoc, // Make sure getDoc is imported
 } from "firebase/firestore";
 import { auth, db } from "../firebaseConfig";
 import moment from "moment";
@@ -26,8 +26,8 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import tablet from "../assets/tablet.png";
 import capsule from "../assets/capsule.png";
 import drop from "../assets/drop.png";
-import syrup_ml from "../assets/syrup(ml).png"; // Renamed to avoid special characters
-import syrup_spoon from "../assets/syrup(spoon).png"; // Renamed
+import syrup_ml from "../assets/syrup(ml).png";
+import syrup_spoon from "../assets/syrup(spoon).png";
 import injection from "../assets/injection.png";
 import Colors from "../constants/Colors";
 
@@ -76,23 +76,51 @@ const HomeScreen = ({ navigation }) => {
     percentage: 0,
     takenCount: 0,
     totalCount: 0,
-  }); // New state for daily progress
+  });
+  // --- NEW STATE FOR NICKNAME ---
+  const [userNickname, setUserNickname] = useState("User"); // Default to "User"
+  // --- END NEW STATE ---
 
   useEffect(() => {
     setQuote(quotes[Math.floor(Math.random() * quotes.length)]);
+
+    // --- NEW: Fetch User Nickname ---
+    const fetchUserNickname = async () => {
+      const user = auth.currentUser;
+      if (user) {
+        try {
+          // Assuming user nicknames are stored in a 'users' collection
+          // where each document ID is the user's UID.
+          const userDocRef = doc(db, "users", user.uid);
+          const userDocSnap = await getDoc(userDocRef);
+
+          if (userDocSnap.exists()) {
+            const userData = userDocSnap.data();
+            if (userData.nickname) {
+              // Assuming 'nickname' is the field name
+              setUserNickname(userData.nickname);
+            }
+          }
+        } catch (error) {
+          console.error("Error fetching user nickname:", error);
+        }
+      }
+    };
+    fetchUserNickname();
+    // --- END NEW: Fetch User Nickname ---
 
     const unsubscribeMedications = fetchNextMedication();
     const unsubscribeAppointments = fetchNextAppointment();
     const unsubscribeAdherence = fetchAdherenceData();
     const unsubscribeAdherenceGraph = fetchMedicationAdherenceForGraph();
-    const unsubscribeDailyProgress = fetchDailyProgress(); // New call
+    const unsubscribeDailyProgress = fetchDailyProgress();
 
     return () => {
       unsubscribeMedications && unsubscribeMedications();
       unsubscribeAppointments && unsubscribeAppointments();
       unsubscribeAdherence && unsubscribeAdherence();
       unsubscribeAdherenceGraph && unsubscribeAdherenceGraph();
-      unsubscribeDailyProgress && unsubscribeDailyProgress(); // New cleanup
+      unsubscribeDailyProgress && unsubscribeDailyProgress();
     };
   }, []);
 
@@ -270,14 +298,13 @@ const HomeScreen = ({ navigation }) => {
     return adherenceData;
   };
 
-  // --- NEW: Fetch and Calculate Daily Progress ---
   const fetchDailyProgress = () => {
     try {
       const user = auth.currentUser;
       if (!user) return () => {};
 
       const todayFormatted = moment().format("YYYY-MM-DD");
-      const waterGoal = 8; // Define your daily water intake goal
+      const waterGoal = 8;
 
       const medicationsRef = collection(db, "users", user.uid, "medications");
       const medQuery = query(
@@ -293,7 +320,6 @@ const HomeScreen = ({ navigation }) => {
         todayFormatted
       );
 
-      // Listen to both medications and water intake for real-time updates
       const unsubscribeMedications = onSnapshot(medQuery, (querySnapshot) => {
         let totalMedicationsToday = 0;
         let takenMedicationsToday = 0;
@@ -304,7 +330,6 @@ const HomeScreen = ({ navigation }) => {
           }
         });
 
-        // Get current water intake from state or refetch if necessary (better to refetch here for real-time consistency)
         getDoc(waterDocRef).then((waterSnap) => {
           const waterTakenToday = waterSnap.exists()
             ? waterSnap.data().amount
@@ -313,7 +338,7 @@ const HomeScreen = ({ navigation }) => {
           const totalGoals = totalMedicationsToday + waterGoal;
           const takenGoals = takenMedicationsToday + waterTakenToday;
           const percentage =
-            totalGoals > 0 ? ((takenGoals / totalGoals) * 100).toFixed(0) : 0; // Fixed to 0 decimal places
+            totalGoals > 0 ? ((takenGoals / totalGoals) * 100).toFixed(0) : 0;
 
           setDailyProgress({
             percentage: parseFloat(percentage),
@@ -326,7 +351,6 @@ const HomeScreen = ({ navigation }) => {
       const unsubscribeWater = onSnapshot(waterDocRef, (docSnap) => {
         const waterTakenToday = docSnap.exists() ? docSnap.data().amount : 0;
 
-        // Get current medications data from state or refetch if necessary
         getDocs(medQuery).then((querySnapshot) => {
           let totalMedicationsToday = 0;
           let takenMedicationsToday = 0;
@@ -359,7 +383,6 @@ const HomeScreen = ({ navigation }) => {
       return () => {};
     }
   };
-  // --- END NEW ---
 
   return (
     <View style={{ flex: 1, backgroundColor: "#F5F8FC" }}>
@@ -383,7 +406,8 @@ const HomeScreen = ({ navigation }) => {
           >
             <View>
               <Text style={styles.hiText}>
-                Hi, <Text style={styles.userText}>User</Text>
+                Hi, <Text style={styles.userText}>{userNickname}</Text>{" "}
+                {/* Use userNickname state */}
               </Text>
               <Text style={styles.welcomeText}>Welcome Back!</Text>
               <Text style={styles.feelingText}>How are you feeling today?</Text>

@@ -8,9 +8,10 @@ import {
   KeyboardAvoidingView,
   Platform,
   Image,
+  ActivityIndicator, // Import ActivityIndicator
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, CommonActions } from "@react-navigation/native";
 import { firebase, db } from "../firebaseConfig";
 import { doc, setDoc } from "firebase/firestore";
 import FontAwesome5 from "@expo/vector-icons/FontAwesome5";
@@ -30,9 +31,16 @@ const SignUpScreen = () => {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [gender, setGender] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [showPassword, setShowPassword] = useState(false); // State to toggle password visibility
   const [errors, setErrors] = useState({});
+  const [isLoading, setIsLoading] = useState(false); // General loading for sign-up process
+  const [isCheckingEmail, setIsCheckingEmail] = useState(false); // Specific loading for email check
+
   const navigation = useNavigation();
+
+  const toggleShowPassword = () => {
+    setShowPassword(!showPassword);
+  };
 
   const validateFields = () => {
     const newErrors = {};
@@ -67,7 +75,8 @@ const SignUpScreen = () => {
       } else if (!/^\d{12}$/.test(icNumber)) {
         newErrors.icNumber = "IC Number must be 12 digits.";
       }
-    } else if (step === 4) {
+    } else if (step === 4 && role === "patient") {
+      // Only validate caregiver info for patients
       if (!caregiverName) {
         newErrors.caregiverName = "Caregiver name is required.";
       }
@@ -93,17 +102,60 @@ const SignUpScreen = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleNext = () => {
-    if (!validateFields()) return;
+  const handleNext = async () => {
+    const isValid = validateFields();
+    if (!isValid) return;
+
+    // STEP 1: Email check
+    if (step === 1) {
+      setIsCheckingEmail(true);
+      setErrors({});
+
+      try {
+        const signInMethods = await firebase
+          .auth()
+          .fetchSignInMethodsForEmail(email);
+
+        if (signInMethods && signInMethods.length > 0) {
+          setErrors({ email: "This email is already registered." });
+          return; // Stop here!
+        }
+
+        // Only proceed if the email is NOT registered
+        setStep(2); // Go to next step explicitly
+      } catch (error) {
+        console.error("Error checking email existence:", error);
+        setErrors({ email: "Error checking email. Please try again." });
+      } finally {
+        setIsCheckingEmail(false);
+      }
+
+      return; // Stop function here so it doesn’t fall through
+    }
+
+    // STEP 3: Custom skip for caregiver
+    if (step === 3 && role === "caregiver") {
+      setStep(step + 2);
+      return;
+    }
+
+    // All other cases
     setStep(step + 1);
   };
 
   const handlePrevious = () => {
-    setStep(step - 1);
+    // If going back from step 5, check if we skipped step 4
+    if (step === 5 && role === "caregiver") {
+      setStep(step - 2); // Go back to step 3 (IC/Phone)
+    } else {
+      setStep(step - 1);
+    }
   };
 
   const handleSignUp = async () => {
     if (!validateFields()) return;
+
+    setIsLoading(true); // Set general loading to true
 
     try {
       const userCredential = await firebase
@@ -111,20 +163,43 @@ const SignUpScreen = () => {
         .createUserWithEmailAndPassword(email, password);
       const user = userCredential.user;
 
-      await setDoc(doc(db, "users", user.uid), {
+      // Determine the collection based on the role
+      const collectionName = role === "caregiver" ? "caregivers" : "users";
+
+      // Prepare data for Firestore, exclude caregiver details if role is caregiver
+      const userData = {
         nickname,
         email,
         phoneNumber,
-        caregiverName,
-        caregiverPhone,
         icNumber,
         gender,
         role,
         createdAt: new Date(),
-      });
+      };
 
-      alert("Account created successfully!");
-      navigation.navigate("Tabs");
+      if (role === "patient") {
+        userData.caregiverName = caregiverName;
+        userData.caregiverPhone = caregiverPhone;
+      }
+
+      await setDoc(doc(db, collectionName, user.uid), userData);
+
+      // Reset the navigation stack and navigate to the appropriate dashboard
+      if (role === "caregiver") {
+        navigation.dispatch(
+          CommonActions.reset({
+            index: 0,
+            routes: [{ name: "AdminDashboard" }],
+          })
+        );
+      } else {
+        navigation.dispatch(
+          CommonActions.reset({
+            index: 0,
+            routes: [{ name: "Tabs" }],
+          })
+        );
+      }
     } catch (error) {
       let errorMessage = "Failed to create account.";
       if (error.code === "auth/email-already-in-use") {
@@ -135,8 +210,12 @@ const SignUpScreen = () => {
         errorMessage = "Weak password, use at least 6 characters.";
       }
       alert(errorMessage);
+    } finally {
+      setIsLoading(false); // Set loading to false when sign-up finishes
     }
   };
+
+  const isButtonDisabled = isLoading || isCheckingEmail;
 
   return (
     <KeyboardAvoidingView
@@ -146,6 +225,7 @@ const SignUpScreen = () => {
       <TouchableOpacity
         onPress={() => navigation.goBack()}
         style={styles.backButton}
+        disabled={isButtonDisabled} // Disable back button during loading/checking
       >
         <FontAwesome5 name="arrow-left" size={30} color="#c3fad9" />
       </TouchableOpacity>
@@ -154,7 +234,10 @@ const SignUpScreen = () => {
         <Text style={[styles.accountText, { marginRight: 5 }]}>
           Already have an account?
         </Text>
-        <TouchableOpacity onPress={() => navigation.navigate("Signin")}>
+        <TouchableOpacity
+          onPress={() => navigation.navigate("Signin")}
+          disabled={isButtonDisabled} // Disable sign-in link during loading/checking
+        >
           <Text style={styles.signinLinkText}>Sign In</Text>
         </TouchableOpacity>
       </View>
@@ -170,6 +253,7 @@ const SignUpScreen = () => {
                     ? styles.selectedRoleButton
                     : styles.roleButton
                 }
+                disabled={isButtonDisabled} // Disable role buttons during loading/checking
               >
                 <Text
                   style={role === "patient" ? styles.selectedRole : styles.role}
@@ -188,6 +272,7 @@ const SignUpScreen = () => {
                     ? styles.selectedRoleButton
                     : styles.roleButton
                 }
+                disabled={isButtonDisabled} // Disable role buttons during loading/checking
               >
                 <Text
                   style={
@@ -205,7 +290,11 @@ const SignUpScreen = () => {
             {errors.role && (
               <Text style={styles.roleErrorText}>{errors.role}</Text>
             )}
-            <TouchableOpacity style={styles.button} onPress={handleNext}>
+            <TouchableOpacity
+              style={styles.button}
+              onPress={handleNext}
+              disabled={isButtonDisabled} // Disable button during loading/checking
+            >
               <Text style={styles.buttonText}>Next</Text>
             </TouchableOpacity>
             <Image
@@ -227,6 +316,7 @@ const SignUpScreen = () => {
               keyboardType="email-address"
               autoCapitalize="none"
               placeholderTextColor="#00723d"
+              editable={!isButtonDisabled} // Disable input during loading/checking
             />
             {errors.email && (
               <Text style={styles.errorText}>{errors.email}</Text>
@@ -234,11 +324,20 @@ const SignUpScreen = () => {
             <TouchableOpacity
               style={styles.previousButton}
               onPress={handlePrevious}
+              disabled={isButtonDisabled} // Disable button during loading/checking
             >
               <Text style={styles.previousButtonText}>Previous</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.button} onPress={handleNext}>
-              <Text style={styles.buttonText}>Next</Text>
+            <TouchableOpacity
+              style={styles.button}
+              onPress={handleNext}
+              disabled={isButtonDisabled} // Disable button during loading/checking
+            >
+              {isCheckingEmail ? (
+                <ActivityIndicator color="#FFF" size="small" />
+              ) : (
+                <Text style={styles.buttonText}>Next</Text>
+              )}
             </TouchableOpacity>
             <Image
               source={frontImage}
@@ -257,6 +356,7 @@ const SignUpScreen = () => {
               value={nickname}
               onChangeText={setNickname}
               placeholderTextColor="#00723d"
+              editable={!isButtonDisabled} // Disable input during loading/checking
             />
             {errors.nickname && (
               <Text style={styles.errorText}>{errors.nickname}</Text>
@@ -266,6 +366,7 @@ const SignUpScreen = () => {
               selectedValue={gender}
               onValueChange={(itemValue) => setGender(itemValue)}
               style={[styles.picker, { color: "#00723d" }]}
+              enabled={!isButtonDisabled} // Disable picker during loading/checking
             >
               <Picker.Item label="Select Gender" value="" />
               <Picker.Item label="Male" value="Male" />
@@ -277,10 +378,15 @@ const SignUpScreen = () => {
             <TouchableOpacity
               style={styles.previousButton}
               onPress={handlePrevious}
+              disabled={isButtonDisabled} // Disable button during loading/checking
             >
               <Text style={styles.previousButtonText}>Previous</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.button} onPress={handleNext}>
+            <TouchableOpacity
+              style={styles.button}
+              onPress={handleNext}
+              disabled={isButtonDisabled} // Disable button during loading/checking
+            >
               <Text style={styles.buttonText}>Next</Text>
             </TouchableOpacity>
             <Image
@@ -301,6 +407,7 @@ const SignUpScreen = () => {
               onChangeText={setPhoneNumber}
               keyboardType="phone-pad"
               placeholderTextColor="#00723d"
+              editable={!isButtonDisabled} // Disable input during loading/checking
             />
             {errors.phoneNumber && (
               <Text style={styles.errorText}>{errors.phoneNumber}</Text>
@@ -314,6 +421,7 @@ const SignUpScreen = () => {
               keyboardType="numeric"
               maxLength={12}
               placeholderTextColor="#00723d"
+              editable={!isButtonDisabled} // Disable input during loading/checking
             />
             {errors.icNumber && (
               <Text style={styles.errorText}>{errors.icNumber}</Text>
@@ -321,10 +429,15 @@ const SignUpScreen = () => {
             <TouchableOpacity
               style={styles.previousButton}
               onPress={handlePrevious}
+              disabled={isButtonDisabled} // Disable button during loading/checking
             >
               <Text style={styles.previousButtonText}>Previous</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.button} onPress={handleNext}>
+            <TouchableOpacity
+              style={styles.button}
+              onPress={handleNext}
+              disabled={isButtonDisabled} // Disable button during loading/checking
+            >
               <Text style={styles.buttonText}>Next</Text>
             </TouchableOpacity>
             <Image
@@ -335,82 +448,129 @@ const SignUpScreen = () => {
           </>
         )}
 
-        {step === 4 && (
-          <>
-            <Text style={styles.label}>Guardian's Nickname</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter guardian's nickname"
-              value={caregiverName}
-              onChangeText={setCaregiverName}
-              placeholderTextColor="#00723d"
-            />
-            {errors.caregiverName && (
-              <Text style={styles.errorText}>{errors.caregiverName}</Text>
-            )}
-            <Text style={styles.label}>Guardian's Phone Number</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter guardian's phone number"
-              value={caregiverPhone}
-              onChangeText={setCaregiverPhone}
-              keyboardType="phone-pad"
-              placeholderTextColor="#00723d"
-            />
-            {errors.caregiverPhone && (
-              <Text style={styles.errorText}>{errors.caregiverPhone}</Text>
-            )}
-            <TouchableOpacity
-              style={styles.previousButton}
-              onPress={handlePrevious}
-            >
-              <Text style={styles.previousButtonText}>Previous</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.button} onPress={handleNext}>
-              <Text style={styles.buttonText}>Next</Text>
-            </TouchableOpacity>
-            <Image
-              source={frontImage}
-              style={styles.image}
-              resizeMode="contain"
-            />
-          </>
-        )}
+        {step === 4 &&
+          role === "patient" && ( // Only render if step is 4 AND role is patient
+            <>
+              <Text style={styles.label}>Guardian's Nickname</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Enter guardian's nickname"
+                value={caregiverName}
+                onChangeText={setCaregiverName}
+                placeholderTextColor="#00723d"
+                editable={!isButtonDisabled} // Disable input during loading/checking
+              />
+              {errors.caregiverName && (
+                <Text style={styles.errorText}>{errors.caregiverName}</Text>
+              )}
+              <Text style={styles.label}>Guardian's Phone Number</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Enter guardian's phone number"
+                value={caregiverPhone}
+                onChangeText={setCaregiverPhone}
+                keyboardType="phone-pad"
+                placeholderTextColor="#00723d"
+                editable={!isButtonDisabled} // Disable input during loading/checking
+              />
+              {errors.caregiverPhone && (
+                <Text style={styles.errorText}>{errors.caregiverPhone}</Text>
+              )}
+              <TouchableOpacity
+                style={styles.previousButton}
+                onPress={handlePrevious}
+                disabled={isButtonDisabled} // Disable button during loading/checking
+              >
+                <Text style={styles.previousButtonText}>Previous</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.button}
+                onPress={handleNext}
+                disabled={isButtonDisabled} // Disable button during loading/checking
+              >
+                <Text style={styles.buttonText}>Next</Text>
+              </TouchableOpacity>
+              <Image
+                source={frontImage}
+                style={styles.image}
+                resizeMode="contain"
+              />
+            </>
+          )}
 
         {step === 5 && (
           <>
             <Text style={styles.label}>Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter your password"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              placeholderTextColor="#00723d"
-            />
+            <View style={styles.passwordInputContainer}>
+              <TextInput
+                style={styles.passwordInput} // Use a specific style for password input
+                placeholder="Enter your password"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+                placeholderTextColor="#00723d"
+                editable={!isButtonDisabled}
+              />
+              <TouchableOpacity
+                onPress={toggleShowPassword}
+                style={styles.eyeIcon}
+                disabled={isButtonDisabled}
+              >
+                <FontAwesome5
+                  name={showPassword ? "eye" : "eye-slash"}
+                  size={20}
+                  color="#00723d"
+                />
+              </TouchableOpacity>
+            </View>
             {errors.password && (
               <Text style={styles.errorText}>{errors.password}</Text>
             )}
+
             <Text style={styles.label}>Confirm Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Re-enter your password"
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              secureTextEntry={!showPassword}
-              placeholderTextColor="#00723d"
-            />
+            <View style={styles.passwordInputContainer}>
+              <TextInput
+                style={styles.passwordInput} // Use a specific style for password input
+                placeholder="Re-enter your password"
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                secureTextEntry={!showPassword}
+                placeholderTextColor="#00723d"
+                editable={!isButtonDisabled}
+              />
+              <TouchableOpacity
+                onPress={toggleShowPassword}
+                style={styles.eyeIcon}
+                disabled={isButtonDisabled}
+              >
+                <FontAwesome5
+                  name={showPassword ? "eye" : "eye-slash"}
+                  size={20}
+                  color="#00723d"
+                />
+              </TouchableOpacity>
+            </View>
             {errors.confirmPassword && (
               <Text style={styles.errorText}>{errors.confirmPassword}</Text>
             )}
+
             <TouchableOpacity
               style={styles.previousButton}
               onPress={handlePrevious}
+              disabled={isButtonDisabled}
             >
               <Text style={styles.previousButtonText}>Previous</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.button} onPress={handleSignUp}>
-              <Text style={styles.buttonText}>Finish Sign Up</Text>
+            <TouchableOpacity
+              style={styles.button}
+              onPress={handleSignUp}
+              disabled={isButtonDisabled}
+            >
+              {isLoading ? (
+                <ActivityIndicator color="#FFF" size="small" />
+              ) : (
+                <Text style={styles.buttonText}>Finish Sign Up</Text>
+              )}
             </TouchableOpacity>
             <Image
               source={frontImage}
@@ -535,6 +695,27 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: "#00723d",
   },
+  // New styles for password input and icon
+  passwordInputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    width: "100%",
+    backgroundColor: "#FFF",
+    borderRadius: 19,
+    marginBottom: 20,
+    borderWidth: 2,
+    borderColor: "#00723d",
+    height: 60,
+  },
+  passwordInput: {
+    flex: 1, // Allows the TextInput to take up available space
+    padding: 15,
+    fontSize: 15,
+    color: "#00723d",
+  },
+  eyeIcon: {
+    padding: 15,
+  },
   previousButton: {
     backgroundColor: "#FFF",
     padding: 15,
@@ -560,6 +741,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     height: 60,
     zIndex: 1,
+    justifyContent: "center", // Center content vertically for spinner
   },
   picker: {
     width: "100%",

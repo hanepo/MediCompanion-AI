@@ -9,6 +9,7 @@ import {
   Platform,
   Image,
   Dimensions,
+  ActivityIndicator, // Import ActivityIndicator for loading spinner
 } from "react-native";
 import { useNavigation, CommonActions } from "@react-navigation/native";
 import { firebase, db } from "../firebaseConfig";
@@ -21,13 +22,22 @@ const screenHeight = Dimensions.get("window").height;
 const SignInScreen = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false); // State for loading
+  const [showPassword, setShowPassword] = useState(false); // State to toggle password visibility
+
   const navigation = useNavigation();
+
+  const toggleShowPassword = () => {
+    setShowPassword(!showPassword);
+  };
 
   const handleSignIn = async () => {
     if (!email || !password) {
       alert("Please enter both email and password.");
       return;
     }
+
+    setIsLoading(true); // Set loading to true when sign-in starts
 
     try {
       const userCredential = await firebase
@@ -58,6 +68,8 @@ const SignInScreen = () => {
       }
     } catch (error) {
       alert(error.message);
+    } finally {
+      setIsLoading(false); // Set loading to false when sign-in finishes (success or error)
     }
   };
 
@@ -97,17 +109,40 @@ const SignInScreen = () => {
             keyboardType="email-address"
             autoCapitalize="none"
             placeholderTextColor="#00723d"
+            editable={!isLoading} // Disable input when loading
           />
-          <TextInput
-            style={styles.input}
-            placeholder="Enter your password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            placeholderTextColor="#00723d"
-          />
-          <TouchableOpacity style={styles.button} onPress={handleSignIn}>
-            <Text style={styles.buttonText}>Sign In</Text>
+          <View style={styles.passwordInputContainer}>
+            <TextInput
+              style={styles.passwordInput} // Use a specific style for password input
+              placeholder="Enter your password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword} // Toggle based on showPassword state
+              placeholderTextColor="#00723d"
+              editable={!isLoading} // Disable input when loading
+            />
+            <TouchableOpacity
+              onPress={toggleShowPassword}
+              style={styles.eyeIcon}
+              disabled={isLoading} // Disable icon when loading
+            >
+              <FontAwesome5
+                name={showPassword ? "eye" : "eye-slash"} // Change icon based on showPassword state
+                size={20}
+                color="#00723d"
+              />
+            </TouchableOpacity>
+          </View>
+          <TouchableOpacity
+            style={styles.button}
+            onPress={handleSignIn}
+            disabled={isLoading} // Disable button when loading
+          >
+            {isLoading ? (
+              <ActivityIndicator color="#FFF" size="small" /> // Show spinner when loading
+            ) : (
+              <Text style={styles.buttonText}>Sign In</Text>
+            )}
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -182,12 +217,33 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF",
     padding: 15,
     borderRadius: 19,
-    marginBottom: 15,
+    marginBottom: 15, // This is for the email input, keep it as is
     borderWidth: 2,
     borderColor: "#00723d",
     height: 60,
     fontSize: 15,
     color: "#00723d",
+  },
+  // New styles for password input and icon container
+  passwordInputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    width: "100%",
+    backgroundColor: "#FFF",
+    borderRadius: 19,
+    marginBottom: 15, // Apply margin bottom to the container
+    borderWidth: 2,
+    borderColor: "#00723d",
+    height: 60,
+  },
+  passwordInput: {
+    flex: 1, // Allows the TextInput to take up available space
+    padding: 15,
+    fontSize: 15,
+    color: "#00723d",
+  },
+  eyeIcon: {
+    padding: 15,
   },
   button: {
     backgroundColor: "#00723d",
@@ -198,6 +254,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     height: 60,
     marginTop: 78,
+    justifyContent: "center", // Center content vertically
   },
   buttonText: {
     color: "#FFF",
