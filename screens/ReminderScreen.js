@@ -12,6 +12,7 @@ import {
   Alert,
   TextInput,
   AppState,
+  Platform, // Import Platform for conditional showTimePicker
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import {
@@ -42,6 +43,7 @@ import FontAwesome6 from "@expo/vector-icons/FontAwesome6";
 import EmptyState from "../components/EmptyState";
 import EmptyStateAppointment from "../components/EmptyStateAppointment";
 import { useIsFocused } from "@react-navigation/native";
+import { SafeAreaView } from "react-native-safe-area-context"; // Assuming you use this for safety
 
 const appointmentBg = require("../assets/appointment-image.png");
 
@@ -57,10 +59,11 @@ const medicationIcons = {
 
 const { width } = Dimensions.get("screen");
 
+// Fixed duplicate ID for medicineList
 const medicineList = [
   { id: 1, name: "Paracetamol", type: "Tablet" },
   { id: 2, name: "Aspirin", type: "Tablet" },
-  { id: 3, name: 3, name: "Metformin", type: "Tablet" },
+  { id: 3, name: "Metformin", type: "Tablet" },
   { id: 4, name: "Ibuprofen", type: "Capsules" },
   { id: 5, name: "Amoxicillin", type: "Syrup (ml)" },
   { id: 6, name: "Geet", type: "Drops" },
@@ -124,6 +127,7 @@ const ReminderScreen = ({ navigation }) => {
 
   const [dates, setDates] = useState(generateDates());
 
+  // --- MODIFIED fetchData useCallback ---
   const fetchData = useCallback(async () => {
     try {
       const user = auth.currentUser;
@@ -135,31 +139,46 @@ const ReminderScreen = ({ navigation }) => {
       const uid = user.uid;
       const formattedDate = moment(selectedDate).format("YYYY-MM-DD");
 
+      // Fetch medications
       const medRef = collection(db, "users", uid, "medications");
       const medQuery = query(medRef, where("date", "==", formattedDate));
       const medSnap = await getDocs(medQuery);
-      const meds = medSnap.docs.map((doc) => ({
+      let meds = medSnap.docs.map((doc) => ({
         firestoreId: doc.id,
         ...doc.data(),
       }));
+
+      // Sort medications by time (earliest on top)
+      meds.sort((a, b) =>
+        moment(a.time, "h:mm A").diff(moment(b.time, "h:mm A"))
+      );
       setMedications(meds);
 
+      // Fetch appointments
       const appRef = collection(db, "users", uid, "appointments");
       const appQuery = query(appRef, where("date", "==", formattedDate));
       const appSnap = await getDocs(appQuery);
-      const apps = appSnap.docs.map((doc) => ({
+      let apps = appSnap.docs.map((doc) => ({
         firestoreId: doc.id,
         ...doc.data(),
       }));
+
+      // Sort appointments by time (earliest on top)
+      apps.sort((a, b) =>
+        moment(a.time, "h:mm A").diff(moment(b.time, "h:mm A"))
+      );
       setAppointments(apps);
 
+      // Fetch water intake
       const waterDocRef = doc(db, "users", uid, "waterIntake", formattedDate);
       const waterSnap = await getDoc(waterDocRef);
       setWaterIntake(waterSnap.exists() ? waterSnap.data().amount : 0);
     } catch (error) {
       Alert.alert("Error", "Failed to fetch data: " + error.message);
     }
-  }, [selectedDate]);
+  }, [selectedDate]); // Dependency on selectedDate ensures refetch when date changes
+
+  // --- END MODIFIED fetchData useCallback ---
 
   const scrollToToday = useCallback(() => {
     const todayIndex = dates.findIndex((item) =>
@@ -195,14 +214,12 @@ const ReminderScreen = ({ navigation }) => {
   }, [dates, selectedDate]);
 
   useEffect(() => {
-    // 1. Listener for when the screen gains focus (e.g., navigating from another tab)
     const unsubscribeFocus = navigation.addListener("focus", () => {
       setDates(generateDates());
       scrollToToday();
       fetchData();
     });
 
-    // 2. Listener for AppState changes (e.g., app comes from background to foreground)
     const handleAppStateChange = (nextAppState) => {
       if (
         appState.current.match(/inactive|background/) &&
@@ -215,9 +232,8 @@ const ReminderScreen = ({ navigation }) => {
           if (!currentSelectedDate.isSame(currentToday)) {
             setDates(generateDates());
             scrollToToday();
-          } else {
-            fetchData();
           }
+          fetchData();
         }
       }
       appState.current = nextAppState;
@@ -227,13 +243,8 @@ const ReminderScreen = ({ navigation }) => {
       handleAppStateChange
     );
 
-    // 3. Listener for tapping the current tab icon (NEW!)
     const unsubscribeTabPress = navigation.addListener("tabPress", (e) => {
-      // Check if the pressed tab is the 'Reminder' tab and if this screen is already focused
       if (e.target.startsWith("Reminder") && isFocused) {
-        // Prevent default behavior if you want to completely override it
-        // e.preventDefault(); // Uncomment if you want to stop navigation from re-rendering the same screen
-
         console.log("Reminder tab re-tapped while on ReminderScreen!");
         setDates(generateDates());
         scrollToToday();
@@ -241,7 +252,6 @@ const ReminderScreen = ({ navigation }) => {
       }
     });
 
-    // 4. SetInterval for continuous day change detection (from previous response)
     let intervalId;
     if (isFocused) {
       intervalId = setInterval(() => {
@@ -252,14 +262,15 @@ const ReminderScreen = ({ navigation }) => {
           console.log("Day changed while on screen. Updating to today.");
           setDates(generateDates());
           scrollToToday();
+          fetchData();
         }
-      }, 60000); // Check every minute (60,000 ms)
+      }, 60000);
     }
 
     return () => {
       unsubscribeFocus();
       appStateSubscription.remove();
-      unsubscribeTabPress(); // Clean up the new tabPress listener
+      unsubscribeTabPress();
       if (intervalId) {
         clearInterval(intervalId);
       }
@@ -282,17 +293,17 @@ const ReminderScreen = ({ navigation }) => {
   };
 
   const handleTimeChange = (event, selected) => {
-    setShowTimePicker(false);
+    setShowTimePicker(Platform.OS === "ios"); // Keep picker open on Android, close on iOS
     if (selected) setSelectedTime(selected);
   };
 
   const handleEditTimeChange = (event, selected) => {
-    setShowTimePicker(false);
+    setShowTimePicker(Platform.OS === "ios"); // Use the same state for simplicity, or create a new one
     if (selected) setEditMedicineTime(selected);
   };
 
   const handleEditAppointmentTimeChange = (event, selected) => {
-    setShowEditAppointmentTimePicker(false);
+    setShowEditAppointmentTimePicker(Platform.OS === "ios"); // Keep picker open on Android, close on iOS
     if (selected) setEditAppointmentTime(selected);
   };
 
@@ -321,10 +332,11 @@ const ReminderScreen = ({ navigation }) => {
           time: moment(selectedTime).format("h:mm A"),
           date,
           taken: false,
-          dose: "N/A",
+          dose: "N/A", // Ensure dose is handled, or prompt for it
         });
       }
 
+      // Cleanup old medications (optional, based on your logic)
       const thirtyDaysAgo = moment(selectedDate)
         .subtract(30, "days")
         .format("YYYY-MM-DD");
@@ -336,6 +348,7 @@ const ReminderScreen = ({ navigation }) => {
       Alert.alert("Success", "Medication added for the next 30 days!");
       setIsAddMedicationModalVisible(false);
       setSelectedMedicine(null);
+      fetchData(); // Re-fetch to update the sorted list
     } catch (error) {
       Alert.alert("Error", "Failed to add medication: " + error.message);
     }
@@ -356,25 +369,25 @@ const ReminderScreen = ({ navigation }) => {
 
     const medRef = doc(db, "users", user.uid, "medications", id);
 
-    // If medication is currently taken and user wants to mark it as not taken
     if (med.taken) {
       Alert.alert(
-        "Confirm Undo", // Title of the alert
-        `Are you sure you want to mark "${med.name}" as not taken?`, // Message
+        "Confirm Undo",
+        `Are you sure you want to mark "${med.name}" as not taken?`,
         [
           {
             text: "Cancel",
             style: "cancel",
-            onPress: () => console.log("Undo cancelled"), // Optional: For debugging or specific action on cancel
+            onPress: () => console.log("Undo cancelled"),
           },
           {
-            text: "Confirm", // Button for confirmation
+            text: "Confirm",
             onPress: async () => {
               try {
                 await updateDoc(medRef, {
-                  taken: false, // Mark as not taken
-                  takenTime: null, // Clear the taken time
+                  taken: false,
+                  takenTime: null,
                 });
+                // Optimistically update UI
                 setMedications((prev) =>
                   prev.map((m) =>
                     m.firestoreId === id
@@ -390,18 +403,18 @@ const ReminderScreen = ({ navigation }) => {
                 );
               }
             },
-            style: "destructive", // Make the "Confirm" button red (iOS) or visually distinct (Android)
+            style: "destructive",
           },
         ],
-        { cancelable: true } // Allow user to dismiss alert by tapping outside
+        { cancelable: true }
       );
     } else {
-      // If medication is not taken, mark it as taken immediately (no confirmation needed)
       try {
         await updateDoc(medRef, {
           taken: true,
-          takenTime: moment().format("HH:mm"), // Set current time when marked taken
+          takenTime: moment().format("HH:mm"),
         });
+        // Optimistically update UI
         setMedications((prev) =>
           prev.map((m) =>
             m.firestoreId === id
@@ -440,7 +453,7 @@ const ReminderScreen = ({ navigation }) => {
       await batch.commit();
       Alert.alert("Success", "All related medications deleted.");
       setIsEditMedicationModalVisible(false);
-      setSelectedDate(new Date(selectedDate.getTime()));
+      fetchData(); // Re-fetch to update the list
     } catch (error) {
       Alert.alert(
         "Error",
@@ -462,6 +475,7 @@ const ReminderScreen = ({ navigation }) => {
       setIsDeleteModalVisible(false);
       setIsEditMedicationModalVisible(false);
       Alert.alert("Success", "Medication deleted.");
+      fetchData(); // Re-fetch to ensure list is updated and sorted
     } catch (error) {
       Alert.alert("Error", "Failed to delete medication: " + error.message);
     }
@@ -496,7 +510,7 @@ const ReminderScreen = ({ navigation }) => {
 
       Alert.alert("Success", "Medication updated successfully!");
       setIsEditMedicationModalVisible(false);
-      setSelectedDate(new Date(selectedDate.getTime()));
+      fetchData(); // Re-fetch to update the sorted list
     } catch (error) {
       Alert.alert("Error", "Failed to update medication: " + error.message);
     }
@@ -549,7 +563,7 @@ const ReminderScreen = ({ navigation }) => {
 
       Alert.alert("Success", "Appointment updated successfully!");
       setIsEditAppointmentModalVisible(false);
-      setSelectedDate(new Date(selectedDate.getTime()));
+      fetchData(); // Re-fetch to update the sorted list
     } catch (error) {
       Alert.alert("Error", "Failed to update appointment: " + error.message);
     }
@@ -567,6 +581,7 @@ const ReminderScreen = ({ navigation }) => {
       setAppointments((prev) => prev.filter((app) => app.firestoreId !== id));
       setIsEditAppointmentModalVisible(false);
       Alert.alert("Success", "Appointment deleted.");
+      fetchData(); // Re-fetch to ensure list is updated and sorted
     } catch (error) {
       Alert.alert("Error", "Failed to delete appointment: " + error.message);
     }
@@ -1198,10 +1213,9 @@ const styles = StyleSheet.create({
   // --- New Styles for Today's Date ---
   todayMark: {
     borderColor: "black", // A noticeable color for today's border
-    borderRightWidth: 3,
-    borderLeftWidth: 3,
-    borderTopWidth: 3,
-    borderBottomWidth: 8,
+    //borderRightWidth: 5,
+    //borderLeftWidth: 5,
+    borderBottomWidth: 5,
   },
   todayWeekdayText: {
     marginTop: 5,

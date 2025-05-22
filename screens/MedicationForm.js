@@ -2,13 +2,12 @@ import AntDesign from "@expo/vector-icons/AntDesign";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   doc,
-  setDoc, // setDoc is imported but not used directly in this snippet, likely for other parts of your app
   collection,
   writeBatch,
   query,
   where,
   getDocs,
-  // Make sure to import `deleteDoc` if you implement delete functionality later
+  // Ensure deleteDoc is imported if you're using batch.delete for old meds
   // deleteDoc,
 } from "firebase/firestore";
 import RNDateTimePicker from "@react-native-community/datetimepicker";
@@ -53,12 +52,17 @@ export default function AddMedicationForm() {
     startDate: null,
     endDate: null,
     reminder: null,
+    name: "", // Initialize to empty string
+    type: null,
+    dose: "",
+    when: null, // Initialize to null for Picker
   });
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Initialize with current date/time to avoid null issues
   const [tempPickerDate, setTempPickerDate] = useState(new Date());
 
   const onHandleInputChange = (field, value) => {
@@ -83,7 +87,8 @@ export default function AddMedicationForm() {
         return "Shots";
       case "Other":
       default:
-        return "Time(s)";
+        // Provide a default for 'Other' or if no type is selected
+        return "Unit(s)";
     }
   };
 
@@ -98,14 +103,15 @@ export default function AddMedicationForm() {
       return;
     }
 
-    // Corrected validation: removed the duplicated line
+    // Comprehensive form validation
     if (
-      !formData?.name ||
-      !formData?.type ||
-      !formData?.dose ||
-      !formData?.startDate ||
-      !formData?.endDate ||
-      !formData?.reminder
+      !formData.name ||
+      !formData.type ||
+      !formData.dose ||
+      !formData.startDate ||
+      !formData.endDate ||
+      !formData.reminder ||
+      !formData.when
     ) {
       Alert.alert("Incomplete Form", "Please fill in all fields.");
       return;
@@ -123,9 +129,10 @@ export default function AddMedicationForm() {
 
     try {
       const batch = writeBatch(db);
+      // FIX APPLIED: Corrected Firestore collection reference
       const medicationsRef = collection(db, "users", user.uid, "medications");
 
-      const seriesMedicationId = doc(medicationsRef).id;
+      const seriesMedicationId = doc(medicationsRef).id; // Common ID for the medication series
 
       const daysDifference = endDateMoment.diff(startDateMoment, "days") + 1;
 
@@ -133,28 +140,30 @@ export default function AddMedicationForm() {
       const reminderTimeMoment = moment(reminderTimeStr, "h:mm A");
 
       const doseUnit = getDoseUnitText();
-      const formattedDose = `${formData.dose} ${doseUnit}`; // Corrected typo: formattedDosed to formattedDose
+      const formattedDose = `${formData.dose} ${doseUnit}`;
 
-      const addedMedicationDocRefs = [];
+      const addedMedicationDocRefs = []; // To store references to newly added daily docs
 
+      // Step 1: Create daily entries in Firestore for tracking 'taken' status
       for (let i = 0; i < Math.min(daysDifference, 30); i++) {
         const futureDate = moment(formData.startDate)
           .add(i, "days")
           .format("YYYY-MM-DD");
 
-        const newMedicationDocRef = doc(medicationsRef);
+        const newMedicationDocRef = doc(medicationsRef); // Unique ID for each daily entry
 
         const medicationEntryData = {
-          seriesMedicationId: seriesMedicationId,
+          seriesMedicationId: seriesMedicationId, // Common ID for the series
           name: formData.name,
           type: formData.type,
-          dose: formattedDose, // Using the corrected variable name
+          dose: formattedDose,
           when: formData.when,
-          date: futureDate,
-          time: reminderTimeMoment.format("h:mm A"),
-          taken: false,
+          date: futureDate, // Specific date for this entry
+          time: reminderTimeMoment.format("h:mm A"), // Specific time for this entry
+          taken: false, // Default to not taken
           userId: user.uid,
           createdAt: new Date(),
+          // notificationId will be added after scheduling
         };
 
         batch.set(newMedicationDocRef, medicationEntryData);
@@ -164,34 +173,42 @@ export default function AddMedicationForm() {
         });
       }
 
+      // Cleanup old medications (if date is older than 30 days ago)
       const thirtyDaysAgo = moment().subtract(30, "days").format("YYYY-MM-DD");
       const oldMedicationsQuery = query(
         medicationsRef,
         where("date", "<", thirtyDaysAgo)
       );
       const oldMedicationsSnapshot = await getDocs(oldMedicationsQuery);
-      oldMedicationsSnapshot.forEach((doc) => {
-        // if (doc.data().notificationId) {
-        //   cancelMedicationNotification(doc.data().notificationId);
-        // }
-        batch.delete(doc.ref);
+      oldMedicationsSnapshot.forEach((docToDelete) => {
+        // Cancel any notification associated with this old doc if it exists
+        if (docToDelete.data().notificationId) {
+          cancelMedicationNotification(docToDelete.data().notificationId);
+        }
+        batch.delete(docToDelete.ref);
       });
 
+      // Commit the first batch to get the Firestore document IDs
       await batch.commit();
 
       const updateNotificationIdBatch = writeBatch(db);
-      const notificationIdsToStore = []; // This was not being used to push to, adding it back for consistency if needed for logging
+      const notificationIdsToStore = [];
 
+      // Step 2: Schedule ONE-TIME notifications for each relevant daily entry
       for (const { ref, data } of addedMedicationDocRefs) {
+        // Only schedule if the medication entry's date is today or in the future
+        // This prevents scheduling notifications for past dates
         const medicationDateMoment = moment(data.date, "YYYY-MM-DD");
         if (medicationDateMoment.isSameOrAfter(moment(), "day")) {
           const notificationId = await scheduleMedicationNotification({
-            firestoreId: ref.id,
+            firestoreId: ref.id, // Pass the unique Firestore ID for THIS specific daily entry
             name: data.name,
             time: data.time,
+            date: data.date, // IMPORTANT: Pass the specific date for a one-time trigger
           });
 
           if (notificationId) {
+            // Store the notificationId back in the specific daily document
             updateNotificationIdBatch.update(ref, {
               notificationId: notificationId,
             });
@@ -203,6 +220,7 @@ export default function AddMedicationForm() {
         }
       }
 
+      // Commit the second batch to update Firestore with notification IDs
       if (notificationIdsToStore.length > 0) {
         await updateNotificationIdBatch.commit();
         console.log(
@@ -291,6 +309,7 @@ export default function AddMedicationForm() {
           style={styles.textInput}
           value={formData?.dose || ""}
           onChangeText={(value) => onHandleInputChange("dose", value)}
+          keyboardType="numeric" // Added for numeric input
         />
         <Text
           style={{
@@ -354,7 +373,7 @@ export default function AddMedicationForm() {
                   formData.endDate &&
                   moment(date).isAfter(moment(formData.endDate))
                 ) {
-                  onHandleInputChange("endDate", null);
+                  onHandleInputChange("endDate", null); // Clear end date if start date is after it
                 }
               }
               setShowStartDatePicker(false);

@@ -4,20 +4,20 @@
     "slug": "MediCompanion",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/app-logo.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/splash-medicompanion-trans.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#00723d"
     },
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/app-logo.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
@@ -25,6 +25,27 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "react-native-edge-to-edge"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "34b3c8df-df55-4f3c-8736-0c80b42b3daa"
+      },
+      // --- HARDCODED VALUES FOR DEBUGGING ---
+      "openRouterApiKey": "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",
+      "yourSiteUrl": "app://com.medicompanion.app.dev",
+      "yourSiteName": "MediCompanion AI"
+      // --- END HARDCODED VALUES ---
+    },
+    "updates": {
+      "url": "https://u.expo.dev/34b3c8df-df55-4f3c-8736-0c80b42b3daa"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
+  // REMOVE THE "env" BLOCK TEMPORARILY FOR THIS TEST
+  // "env": { ... }
 }

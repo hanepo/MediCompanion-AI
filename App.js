@@ -5,6 +5,8 @@ import { createStackNavigator } from "@react-navigation/stack";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { Platform, Alert } from "react-native"; // Import Platform and Alert
 import * as Notifications from "expo-notifications";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
 // Screens
 import HomeScreen from "./screens/HomeScreen";
 // ... (other screen imports remain the same)
@@ -28,6 +30,7 @@ import AdminDashboard from "./CareTakerPage/AdminDashboard";
 import PatientDetails from "./CareTakerPage/PatientDetails";
 // Create a Patient Details Page
 import AdminSettings from "./CareTakerPage/AdminSettings";
+import Colors from "./constants/Colors";
 
 const Tab = createBottomTabNavigator();
 const Stack = createStackNavigator();
@@ -101,7 +104,7 @@ const BottomTabNavigator = () => {
 
           return <Ionicons name={iconName} size={size} color={color} />;
         },
-        tabBarActiveTintColor: "tomato",
+        tabBarActiveTintColor: Colors.PRIMARY,
         tabBarInactiveTintColor: "gray",
       })}
     >
@@ -155,72 +158,76 @@ export default function App() {
   }, []); // Empty dependency array means this runs once on mount
 
   return (
-    <NavigationContainer>
-      <Stack.Navigator initialRouteName="Startup" headerMode="none">
-        {/* Startup, Sign-In, and Sign-Up Screens */}
-        <Stack.Screen
-          name="Startup"
-          component={StartUpPage}
-          options={{ headerShown: false }}
-        />
-        <Stack.Screen
-          name="Signin"
-          component={SignInScreen}
-          options={{ headerShown: false }}
-        />
-        <Stack.Screen
-          name="Signup"
-          component={SignUpScreen}
-          options={{ headerShown: false }}
-        />
-        <Stack.Screen
-          name="CareGiverSignup"
-          component={CareGiverSignupScreen}
-        />
+    <SafeAreaProvider>
+      <NavigationContainer>
+        <Stack.Navigator initialRouteName="Startup" headerMode="none">
+          {/* Startup, Sign-In, and Sign-Up Screens */}
+          <Stack.Screen
+            name="Startup"
+            component={StartUpPage}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="Signin"
+            component={SignInScreen}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="Signup"
+            component={SignUpScreen}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="CareGiverSignup"
+            component={CareGiverSignupScreen}
+          />
 
-        {/* Main App (Bottom Tabs) */}
-        <Stack.Screen
-          name="Tabs"
-          component={BottomTabNavigator}
-          options={{ headerShown: false }}
-        />
-        {/* User Profile Screen */}
-        <Stack.Screen
-          name="UserProfile"
-          component={UserProfileScreen}
-          options={{ title: "Profile" }}
-        />
-        {/* Add Appointment Screen */}
-        <Stack.Screen
-          name="AddAppointment"
-          component={AddAppointment}
-          options={{ title: "Add Appointment" }}
-        />
-        {/* Add Medication Screen (IMPORTANT: We will modify this component) */}
-        <Stack.Screen
-          name="AddMedication"
-          component={AddMedication}
-          options={{ title: "Add Medication" }}
-        />
-        {/* Admin Dashboard Screen */}
-        <Stack.Screen
-          name="AdminDashboard"
-          component={AdminDashboard}
-          options={{ title: "Admin Dashboard", headerShown: false }}
-        />
-        {/* Patient Details Screen */}
-        <Stack.Screen
-          name="PatientDetails"
-          component={PatientDetails}
-          options={{ title: "Patient Details", headerShown: false }}
-        />
-        {/* Admin Settings Screen */}
-        <Stack.Screen
-          name="AdminSettings"
-          component={AdminSettings}
-          options={{ title: "Settings", headerShown: false }}
-        />
-      </Stack.Navigator>
-    </NavigationContainer>
+          {/* Main App (Bottom Tabs) */}
+          <Stack.Screen
+            name="Tabs"
+            component={BottomTabNavigator}
+            options={{ headerShown: false }}
+          />
+
+          {/* Other Screens */}
+          <Stack.Screen
+            name="UserProfile"
+            component={UserProfileScreen}
+            options={{ title: "Profile" }}
+          />
+          <Stack.Screen
+            name="AddAppointment"
+            component={AddAppointment}
+            options={{ title: "Add Appointment" }}
+          />
+          <Stack.Screen
+            name="AddMedication"
+            component={AddMedication}
+            options={{ title: "Add Medication" }}
+          />
+          <Stack.Screen
+            name="ChatScreen"
+            component={ChatScreen}
+            options={{ title: "Dr. MediCompanion" }}
+          />
+
+          <Stack.Screen
+            name="AdminDashboard"
+            component={AdminDashboard}
+            options={{ title: "Admin Dashboard", headerShown: false }}
+          />
+          <Stack.Screen
+            name="PatientDetails"
+            component={PatientDetails}
+            options={{ title: "Patient Details", headerShown: false }}
+          />
+          <Stack.Screen
+            name="AdminSettings"
+            component={AdminSettings}
+            options={{ title: "Settings", headerShown: false }}
+          />
+        </Stack.Navigator>
+      </NavigationContainer>
+    </SafeAreaProvider>
   );
 }

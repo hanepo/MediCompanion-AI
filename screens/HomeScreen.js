@@ -18,7 +18,9 @@ import {
   getDocs,
   onSnapshot,
   doc,
-  getDoc, // Make sure getDoc is imported
+  getDoc,
+  setDoc,
+  serverTimestamp,
 } from "firebase/firestore";
 import { auth, db } from "../firebaseConfig";
 import moment from "moment";
@@ -30,6 +32,7 @@ import syrup_ml from "../assets/syrup(ml).png";
 import syrup_spoon from "../assets/syrup(spoon).png";
 import injection from "../assets/injection.png";
 import Colors from "../constants/Colors";
+import * as Animatable from "react-native-animatable"; // <--- ADD THIS IMPORT
 
 const medicationIcons = {
   Tablet: tablet,
@@ -71,7 +74,7 @@ const HomeScreen = ({ navigation }) => {
     missedMedications: 0,
   });
   const [graphData, setGraphData] = useState(Array(7).fill(0));
-  const [yAxisTicks, setYAxisTicks] = useState([0, 1, 2]);
+  const [yAxisTicks, setYAxisTicks] = useState([0, 25, 50, 75, 100]);
   const [dailyProgress, setDailyProgress] = useState({
     percentage: 0,
     takenCount: 0,
@@ -79,6 +82,10 @@ const HomeScreen = ({ navigation }) => {
   });
   // --- NEW STATE FOR NICKNAME ---
   const [userNickname, setUserNickname] = useState("User"); // Default to "User"
+  const [todayFeeling, setTodayFeeling] = useState(null); // Stores 'happy', 'neutral', or 'sad'
+  const [dailyQuote, setDailyQuote] = useState(""); // Stores the AI-generated quote for the day
+  const [quoteDisplayKey, setQuoteDisplayKey] = useState(0); // Key to re-render Animatable.Text
+
   // --- END NEW STATE ---
 
   useEffect(() => {
@@ -114,6 +121,7 @@ const HomeScreen = ({ navigation }) => {
     const unsubscribeAdherence = fetchAdherenceData();
     const unsubscribeAdherenceGraph = fetchMedicationAdherenceForGraph();
     const unsubscribeDailyProgress = fetchDailyProgress();
+    const unsubscribeDailyFeeling = fetchDailyFeeling(); // <--- ADD THIS LINE
 
     return () => {
       unsubscribeMedications && unsubscribeMedications();
@@ -121,8 +129,93 @@ const HomeScreen = ({ navigation }) => {
       unsubscribeAdherence && unsubscribeAdherence();
       unsubscribeAdherenceGraph && unsubscribeAdherenceGraph();
       unsubscribeDailyProgress && unsubscribeDailyProgress();
+      unsubscribeDailyFeeling && unsubscribeDailyFeeling();
     };
   }, []);
+
+  // Function to generate a quote based on feeling
+  const generateMotivationalQuote = (feeling) => {
+    let quote;
+    switch (feeling) {
+      case "happy":
+        quote = "Keep shining! Your positive energy is contagious. ✨";
+        break;
+      case "neutral":
+        quote =
+          "Every day holds new possibilities. Take a moment to find yours. 🌈";
+        break;
+      case "sad":
+        quote =
+          "It's okay to feel down sometimes. Remember, even the smallest step forward is progress. You've got this. 💪";
+        break;
+      default:
+        quote = quotes[Math.floor(Math.random() * quotes.length)]; // Fallback to random general quote
+    }
+    return quote;
+  };
+
+  // Function to save daily feeling and quote to Firestore
+  const saveDailyFeeling = async (feeling) => {
+    const user = auth.currentUser;
+    if (!user) return;
+
+    const todayFormatted = moment().format("YYYY-MM-DD");
+    const feelingDocRef = doc(
+      db,
+      "users",
+      user.uid,
+      "dailyFeelings",
+      todayFormatted
+    );
+
+    try {
+      const generatedQuote = generateMotivationalQuote(feeling);
+      await setDoc(feelingDocRef, {
+        feeling: feeling,
+        quote: generatedQuote,
+        timestamp: serverTimestamp(), // <--- CHANGE THIS LINE
+      });
+      setTodayFeeling(feeling);
+      setDailyQuote(generatedQuote);
+      setQuoteDisplayKey((prevKey) => prevKey + 1); // Trigger re-render of quote with animation
+    } catch (error) {
+      console.error("Error saving daily feeling: ", error);
+    }
+  };
+
+  // Function to fetch daily feeling and quote from Firestore
+  const fetchDailyFeeling = () => {
+    const user = auth.currentUser;
+    if (!user) return () => {};
+
+    const todayFormatted = moment().format("YYYY-MM-DD");
+    const feelingDocRef = doc(
+      db,
+      "users",
+      user.uid,
+      "dailyFeelings",
+      todayFormatted
+    );
+
+    const unsubscribe = onSnapshot(
+      feelingDocRef,
+      (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          setTodayFeeling(data.feeling);
+          setDailyQuote(data.quote);
+        } else {
+          setTodayFeeling(null); // Reset if no feeling logged today
+          setDailyQuote(""); // Clear daily quote
+        }
+      },
+      (error) => {
+        console.error("Error fetching daily feeling: ", error);
+      }
+    );
+
+    return unsubscribe;
+  };
 
   const fetchNextMedication = () => {
     try {
@@ -166,18 +259,34 @@ const HomeScreen = ({ navigation }) => {
       if (!user) return () => {};
 
       const appointmentsRef = collection(db, "users", user.uid, "appointments");
+      const today = moment().format("YYYY-MM-DD"); // Get today's date once
+
       const q = query(
         appointmentsRef,
-        where("date", "==", moment().format("YYYY-MM-DD"))
+        where("date", "==", today) // Fetch appointments only for today
       );
 
       const unsubscribe = onSnapshot(q, (querySnapshot) => {
-        const appointments = [];
+        const currentDayAppointments = [];
         querySnapshot.forEach((doc) => {
-          appointments.push({ id: doc.id, ...doc.data() });
+          currentDayAppointments.push({ id: doc.id, ...doc.data() });
         });
 
-        setNextAppointment(appointments.length > 0 ? appointments[0] : null);
+        // Sort appointments by time (ascending)
+        currentDayAppointments.sort((a, b) =>
+          moment(a.time, "h:mm A").diff(moment(b.time, "h:mm A"))
+        );
+
+        const now = moment();
+        // Find the first appointment that is in the future relative to the current time
+        const nextApp = currentDayAppointments.find((appointment) =>
+          moment(
+            `${appointment.date} ${appointment.time}`,
+            "YYYY-MM-DD h:mm A"
+          ).isAfter(now)
+        );
+
+        setNextAppointment(nextApp || null); // Set to the next appointment or null if none
       });
 
       return unsubscribe;
@@ -260,7 +369,8 @@ const HomeScreen = ({ navigation }) => {
       if (!user) return () => {};
 
       const medicationsRef = collection(db, "users", user.uid, "medications");
-      const sevenDaysAgo = moment().subtract(7, "days").format("YYYY-MM-DD");
+      // Query for medications from today and the past 6 days (7 days total)
+      const sevenDaysAgo = moment().subtract(6, "days").format("YYYY-MM-DD"); // <--- CHANGE THIS LINE (from 7 to 6)
 
       const q = query(medicationsRef, where("date", ">=", sevenDaysAgo));
 
@@ -273,8 +383,8 @@ const HomeScreen = ({ navigation }) => {
         const adherenceData = calculateAdherenceForGraph(medications);
         setGraphData(adherenceData);
 
-        const maxAdherence = Math.max(...adherenceData, 2);
-        setYAxisTicks(Array.from({ length: maxAdherence + 1 }, (_, i) => i));
+        // Y-axis ticks are now fixed for percentage (0-100)
+        setYAxisTicks([0, 25, 50, 75, 100]); // <--- CHANGE THIS LINE
       });
 
       return unsubscribe;
@@ -285,17 +395,36 @@ const HomeScreen = ({ navigation }) => {
   };
 
   const calculateAdherenceForGraph = (medications) => {
-    const adherenceData = Array(7).fill(0);
-    const now = moment();
+    const adherenceMap = new Map();
+    // Initialize map for the last 7 days (today and past 6 days) with 0% adherence
+    // This ensures all 7 days are represented, even if no meds were scheduled.
+    for (let i = 6; i >= 0; i--) {
+      const date = moment().subtract(i, "days").format("YYYY-MM-DD");
+      adherenceMap.set(date, { total: 0, taken: 0 });
+    }
 
     medications.forEach((med) => {
-      const dayIndex = 6 - now.diff(moment(med.date), "days");
-      if (dayIndex >= 0 && dayIndex < 7) {
-        adherenceData[dayIndex] += med.taken ? 1 : 0;
+      // Ensure the medication date is within our 7-day range
+      if (adherenceMap.has(med.date)) {
+        const current = adherenceMap.get(med.date);
+        current.total++;
+        if (med.taken) {
+          current.taken++;
+        }
+        adherenceMap.set(med.date, current);
       }
     });
 
-    return adherenceData;
+    const dailyPercentages = Array.from(adherenceMap.values()).map(
+      (dayData) => {
+        if (dayData.total === 0) {
+          return 100; // If no medications scheduled for that day, consider 100% adherence
+        }
+        return (dayData.taken / dayData.total) * 100;
+      }
+    );
+
+    return dailyPercentages;
   };
 
   const fetchDailyProgress = () => {
@@ -407,23 +536,55 @@ const HomeScreen = ({ navigation }) => {
             <View>
               <Text style={styles.hiText}>
                 Hi, <Text style={styles.userText}>{userNickname}</Text>{" "}
-                {/* Use userNickname state */}
               </Text>
-              <Text style={styles.welcomeText}>Welcome Back!</Text>
-              <Text style={styles.feelingText}>How are you feeling today?</Text>
+
+              {todayFeeling ? (
+                // If feeling is logged, show quote
+                <Animatable.Text
+                  key={quoteDisplayKey}
+                  animation="fadeIn"
+                  duration={800}
+                  style={styles.dailyQuoteText}
+                >
+                  "{dailyQuote}"
+                </Animatable.Text>
+              ) : (
+                // Else show welcome and ask how user is feeling
+                <>
+                  <Text style={styles.welcomeText}>Welcome Back!</Text>
+                  <Text style={styles.feelingText}>
+                    How are you feeling today?
+                  </Text>
+                </>
+              )}
             </View>
 
-            <View style={styles.emotionContainer}>
-              <TouchableOpacity>
-                <Image source={happyIcon} style={styles.emotionIcon} />
-              </TouchableOpacity>
-              <TouchableOpacity>
-                <Image source={neutralIcon} style={styles.emotionIcon} />
-              </TouchableOpacity>
-              <TouchableOpacity>
-                <Image source={sadIcon} style={styles.emotionIcon} />
-              </TouchableOpacity>
-            </View>
+            {todayFeeling ? (
+              // If feeling is already logged, display the selected icon as a static indicator
+              <Image
+                source={
+                  todayFeeling === "happy"
+                    ? happyIcon
+                    : todayFeeling === "neutral"
+                    ? neutralIcon
+                    : sadIcon
+                }
+                style={[styles.emotionIcon, styles.selectedEmotionIcon]}
+              />
+            ) : (
+              // Else show buttons to select a feeling
+              <View style={styles.emotionContainer}>
+                <TouchableOpacity onPress={() => saveDailyFeeling("happy")}>
+                  <Image source={happyIcon} style={styles.emotionIcon} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => saveDailyFeeling("neutral")}>
+                  <Image source={neutralIcon} style={styles.emotionIcon} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => saveDailyFeeling("sad")}>
+                  <Image source={sadIcon} style={styles.emotionIcon} />
+                </TouchableOpacity>
+              </View>
+            )}
           </ImageBackground>
         </View>
 
@@ -465,9 +626,15 @@ const HomeScreen = ({ navigation }) => {
               </View>
             </View>
           ) : (
-            <Text style={styles.noMedicationText}>
-              No medications for today.
-            </Text>
+            <TouchableOpacity
+              onPress={() => navigation.navigate("AddMedication")}
+              style={styles.emptyState}
+            >
+              <Text style={styles.noMedicationText}>
+                You complete all of your medication today!{"\n"}
+                +Click here to add a new one
+              </Text>
+            </TouchableOpacity>
           )}
         </View>
         {/* Appointment Section */}
@@ -502,9 +669,15 @@ const HomeScreen = ({ navigation }) => {
               <Image source={appointmentBg} style={styles.appointmentImage} />
             </View>
           ) : (
-            <Text style={styles.noAppointmentText}>
-              No appointments for today.
-            </Text>
+            <TouchableOpacity
+              onPress={() => navigation.navigate("AddAppointment")}
+              style={styles.emptyState}
+            >
+              <Text style={styles.noMedicationText}>
+                You have no Appointment today.{"\n"}
+                +Click here to add a new one
+              </Text>
+            </TouchableOpacity>
           )}
         </View>
         {/* Goals Section */}
@@ -536,32 +709,50 @@ const HomeScreen = ({ navigation }) => {
             <Text style={styles.sectionTitle}>Progress Graph</Text>
           </View>
 
-          <LineChart
-            data={{
-              labels: graphData.map((_, index) =>
-                moment()
-                  .subtract(6 - index, "days")
-                  .format("D")
-              ),
-              datasets: [{ data: graphData }],
-            }}
-            width={screenWidth - 40}
-            height={220}
-            yAxisLabel=""
-            yAxisInterval={1}
-            fromZero={true}
-            chartConfig={{
-              backgroundColor: "#f3f3f3",
-              backgroundGradientFrom: "#ffffff",
-              backgroundGradientTo: "#ffffff",
-              decimalPlaces: 0,
-              color: (opacity = 1) => `rgba(0, 123, 255, ${opacity})`,
-              labelColor: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
-              propsForDots: { r: "6", strokeWidth: "2", stroke: "#007bff" },
-            }}
-            bezier
-            style={{ marginVertical: 8, borderRadius: 16 }}
-          />
+          {/* Add a conditional render for graphData.length > 0 if you want to show a "no data" message */}
+          {graphData.length > 0 &&
+          graphData.some((val) => val !== null && val !== undefined) ? ( // Check if there's actual data
+            <LineChart
+              data={{
+                // Labels for the last 7 days (today and past 6 days)
+                labels: graphData.map(
+                  (_, index) =>
+                    moment()
+                      .subtract(6 - index, "days") // <--- CHANGE THIS LINE (from 7 to 6)
+                      .format("D") // Displays just the day number
+                ),
+                datasets: [{ data: graphData }],
+              }}
+              width={screenWidth - 40}
+              height={220}
+              yAxisLabel="" // No y-axis label needed like "Adherence"
+              yAxisSuffix="%" // <--- ADD THIS LINE
+              yAxisInterval={1}
+              fromZero={true}
+              yLabelsOffset={15} // <--- ADD THIS LINE (helps prevent labels from overlapping the line)
+              chartConfig={{
+                backgroundColor: "#f3f3f3",
+                backgroundGradientFrom: "#ffffff",
+                backgroundGradientTo: "#ffffff",
+                decimalPlaces: 0, // <--- CHANGE THIS LINE (show whole numbers for percentage)
+                color: (opacity = 1) => `rgba(0, 114, 61, ${opacity})`, // Blue for adherence
+                labelColor: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
+                propsForDots: {
+                  r: "6",
+                  strokeWidth: "2",
+                  stroke: Colors.PRIMARY,
+                },
+                formatYLabel: (yValue) => `${yValue}%`, // <--- ADD THIS LINE (formats Y-axis labels)
+              }}
+              bezier
+              style={{ marginVertical: 8, borderRadius: 16 }}
+            />
+          ) : (
+            // <--- ADD THIS ELSE BLOCK
+            <Text style={styles.noDataText}>
+              No medication adherence data available for the last 7 days.
+            </Text>
+          )}
 
           <Text style={styles.graphLabel}>
             Medication Adherence (Last 7 Days)
@@ -663,6 +854,20 @@ const styles = StyleSheet.create({
     height: 44,
     resizeMode: "contain",
   },
+  dailyQuoteText: {
+    // <--- ADD THIS NEW STYLE
+    fontSize: 17,
+    color: "white",
+    marginTop: 5,
+    fontStyle: "italic",
+    fontWeight: "800",
+  },
+  selectedEmotionIcon: {
+    // <--- ADD THIS NEW STYLE
+    borderWidth: 2,
+    borderColor: "white", // Highlight the selected icon
+    borderRadius: 22, // Should match emotionIcon's border radius
+  },
 
   // Section Header
   section: {
@@ -727,11 +932,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
   },
+  emptyState: {
+    height: 122.2,
+    backgroundColor: "#eef0f4",
+    padding: 20,
+    borderRadius: 35,
+  },
   noMedicationText: {
     textAlign: "center",
     color: "#888",
     fontSize: 16,
-    marginTop: 10,
+    marginVertical: "auto",
+    marginHorizontal: "auto",
   },
 
   // Appointment Banner
@@ -816,7 +1028,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "flex-end",
     height: 150,
-    backgroundColor: "#FFF",
+    backgroundColor: Colors.PRIMARY,
     borderRadius: 10,
     padding: 10,
   },
@@ -826,19 +1038,25 @@ const styles = StyleSheet.create({
   },
   graphBar: {
     width: "80%",
-    backgroundColor: "#64C23D",
+    backgroundColor: Colors.PRIMARY,
     borderRadius: 5,
   },
   graphBarLabel: {
     fontSize: 12,
-    color: "#666",
+    color: Colors.PRIMARY,
     marginTop: 5,
   },
   graphLabel: {
     fontSize: 14,
-    color: "#666",
+    color: Colors.PRIMARY,
     textAlign: "center",
     marginTop: 10,
+  },
+  noDataText: {
+    textAlign: "center",
+    color: "#888",
+    marginVertical: 20,
+    fontSize: 16,
   },
   insightsBanner: {
     backgroundColor: "#FFF",
