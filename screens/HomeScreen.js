@@ -775,8 +775,8 @@ const HomeScreen = ({ navigation }) => {
                     : "Stay consistent! ⏰"}
                 </Text>
                 <Text style={styles.insightText}>
-                  Reminder: You missed {adherenceData.missedMedications} doses
-                  this week.
+                  Reminder: You missed {adherenceData.missedMedications}{" "}
+                  medication(s) this week.
                 </Text>
               </>
             ) : (

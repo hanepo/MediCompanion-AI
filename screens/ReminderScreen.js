@@ -59,16 +59,6 @@ const medicationIcons = {
 
 const { width } = Dimensions.get("screen");
 
-// Fixed duplicate ID for medicineList
-const medicineList = [
-  { id: 1, name: "Paracetamol", type: "Tablet" },
-  { id: 2, name: "Aspirin", type: "Tablet" },
-  { id: 3, name: "Metformin", type: "Tablet" },
-  { id: 4, name: "Ibuprofen", type: "Capsules" },
-  { id: 5, name: "Amoxicillin", type: "Syrup (ml)" },
-  { id: 6, name: "Geet", type: "Drops" },
-];
-
 const headerImage = require("../assets/profile.png");
 
 const ReminderScreen = ({ navigation }) => {
@@ -864,71 +854,6 @@ const ReminderScreen = ({ navigation }) => {
 
         {/* End Water Tracker Section */}
       </ScrollView>
-
-      {/* Modal for Adding Medication */}
-      <Modal
-        visible={isAddMedicationModalVisible} // Use the renamed state
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setIsAddMedicationModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Add Medication</Text>
-
-            {/* Medicine Selection */}
-            <View style={styles.medicineList}>
-              {medicineList.map((med) => (
-                <TouchableOpacity
-                  key={med.id}
-                  style={[
-                    styles.medicineItem,
-                    selectedMedicine?.id === med.id &&
-                      styles.selectedMedicineItem,
-                  ]}
-                  onPress={() => setSelectedMedicine(med)}
-                >
-                  <Text
-                    style={[
-                      styles.medicineItemText,
-                      selectedMedicine?.id === med.id && { color: "#FFF" },
-                    ]}
-                  >
-                    {med.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Time Picker */}
-            <TouchableOpacity
-              style={styles.timePickerButton}
-              onPress={() => setShowTimePicker(true)}
-            >
-              <Text style={styles.timePickerText}>
-                {moment(selectedTime).format("h:mm A")}
-              </Text>
-            </TouchableOpacity>
-
-            {showTimePicker && (
-              <DateTimePicker
-                value={selectedTime}
-                mode="time"
-                is24Hour={false}
-                display="default"
-                onChange={handleTimeChange}
-              />
-            )}
-
-            <Button title="Add" onPress={handleAddMedication} />
-            <Button
-              title="Cancel"
-              onPress={() => setIsAddMedicationModalVisible(false)}
-              color="#FF5252"
-            />
-          </View>
-        </View>
-      </Modal>
 
       {/* Modal for Editing Medication */}
       <Modal
