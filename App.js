@@ -1,20 +1,26 @@
-import React, { useEffect } from "react"; // Import useEffect
+// MUST BE THE VERY FIRST IMPORT IN YOUR APP.JS OR INDEX.JS
+import "react-native-gesture-handler";
+
+import React, { useEffect } from "react";
 import { NavigationContainer } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createStackNavigator } from "@react-navigation/stack";
 import Ionicons from "react-native-vector-icons/Ionicons";
-import { Platform, Alert } from "react-native"; // Import Platform and Alert
+import { Platform, Alert } from "react-native";
 import * as Notifications from "expo-notifications";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+// Import GestureHandlerRootView
+import { GestureHandlerRootView } from "react-native-gesture-handler"; // <--- ADD THIS IMPORT
 
 // Screens
 import HomeScreen from "./screens/HomeScreen";
-// ... (other screen imports remain the same)
-import CaregiverScreen from "./screens/CareGiverScreen";
+import CaregiverScreen from "./screens/CareGiverScreen"; // Assuming this is for patient-side linking
 import GoalScreen from "./screens/GoalsScreen";
 import ChatScreen from "./screens/ChatScreen";
 import ReminderScreen from "./screens/ReminderScreen";
 import UserProfileScreen from "./screens/UserProfileScreen";
+import Notification from "./screens/Notification"; // Patient's notification/invitation screen
+
 // StartupScreens
 import SignUpScreen from "./startupPage/SignUpScreen";
 import SignInScreen from "./startupPage/SignInScreen";
@@ -22,37 +28,34 @@ import CareGiverSignupScreen from "./startupPage/CareGiverSignupScreen";
 import StartUpPage from "./startupPage/StartUpPage";
 
 import AddAppointment from "./screens/AppointmentForm";
-import AddMedication from "./screens/MedicationForm"; // Your medication form
+import AddMedication from "./screens/MedicationForm";
 
-// Import the AddAppointment screen
-import AdminDashboard from "./CareTakerPage/AdminDashboard";
-// Import Admin Dashboard
-import PatientDetails from "./CareTakerPage/PatientDetails";
-// Create a Patient Details Page
-import AdminSettings from "./CareTakerPage/AdminSettings";
+// Caregiver Pages
+import AdminDashboard from "./CareTakerPage/AdminDashboard"; // Caregiver's main dashboard
+import PatientDetails from "./CareTakerPage/PatientDetails"; // Caregiver views specific patient details
+import AdminSettings from "./CareTakerPage/AdminSettings"; // Caregiver's settings (where you manage connections)
+import PatientSchedule from "./CareTakerPage/PatientSchedule"; // Caregiver views patient's schedule
+
 import Colors from "./constants/Colors";
 
 const Tab = createBottomTabNavigator();
 const Stack = createStackNavigator();
 
 // --- Notification Setup (GLOBAL HANDLER) ---
-// This handler determines how notifications are presented when the app is in the foreground.
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true, // Shows the notification banner
-    shouldPlaySound: true, // Plays a sound
-    shouldSetBadge: true, // Updates the app icon badge
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
   }),
 });
 
-// Function to register for permissions (can be moved to a separate utils file if preferred)
 async function registerForPushNotificationsAsync() {
   let token;
   if (Platform.OS === "android") {
-    // For Android, create a notification channel
     Notifications.setNotificationChannelAsync("medication_reminders", {
       name: "Medication Reminders",
-      importance: Notifications.AndroidImportance.HIGH, // High importance for sound/vibration
+      importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: "#FF231F7C",
     });
@@ -74,11 +77,7 @@ async function registerForPushNotificationsAsync() {
     return;
   }
 
-  // If you ever need Expo Push Tokens for server-side pushes:
-  // token = (await Notifications.getExpoPushTokenAsync()).data;
-  // console.log(token);
-
-  return token; // Not directly used for local notifications, but good to return.
+  return token;
 }
 
 // Bottom Tab Navigator
@@ -93,6 +92,8 @@ const BottomTabNavigator = () => {
           if (route.name === "Home") {
             iconName = focused ? "home" : "home-outline";
           } else if (route.name === "Caregiver") {
+            // Note: If 'Caregiver' is a patient-side screen for linking, keep it.
+            // If it's meant to be the AdminDashboard, you might want to rename it or adjust logic.
             iconName = focused ? "people" : "people-outline";
           } else if (route.name === "Goal") {
             iconName = focused ? "trophy" : "trophy-outline";
@@ -109,6 +110,7 @@ const BottomTabNavigator = () => {
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} />
+      {/* <Tab.Screen name="Caregiver" component={CaregiverScreen} /> // Uncomment if you have a patient-side caregiver screen */}
       <Tab.Screen name="Goal" component={GoalScreen} />
       <Tab.Screen name="Chat" component={ChatScreen} />
       <Tab.Screen name="Reminder" component={ReminderScreen} />
@@ -119,115 +121,93 @@ const BottomTabNavigator = () => {
 // Main Stack Navigator
 export default function App() {
   useEffect(() => {
-    // 1. Request permissions when the app starts
     registerForPushNotificationsAsync();
 
-    // 2. Listen for notifications being received while the app is in the foreground
     const foregroundSubscription =
       Notifications.addNotificationReceivedListener((notification) => {
         console.log("Notification received (foreground):", notification);
-        // You can add custom logic here, e.g., an in-app banner for a subtle reminder
       });
 
-    // 3. Listen for user interactions with notifications (tapped)
     const responseSubscription =
       Notifications.addNotificationResponseReceivedListener((response) => {
         console.log("Notification tapped (response):", response);
         const { notificationId, medicationId } =
           response.notification.request.content.data;
 
-        // You can navigate to a specific screen based on the data
-        // For example, navigate to a medication detail screen or mark as taken
-        if (medicationId) {
-          // You would typically navigate here. For now, an alert.
-          // Alert.alert("Medication Reminder", `Tapped for Medication ID: ${medicationId}`);
-          // Example navigation:
-          // navigation.navigate('Reminder', { initialMedicationId: medicationId });
-          // NOTE: Direct navigation from App.js needs a ref to the NavigationContainer
-          // or passing navigation props down, which can be complex.
-          // For simplicity, consider handling this within a dedicated screen or context.
-          // For now, we'll just log and acknowledge.
-        }
+        // Note: Direct navigation from App.js needs a ref to the NavigationContainer
+        // or a more advanced pattern (e.g., a root navigator utility).
+        // For now, logging is sufficient, or you can implement a deep link handler.
       });
 
-    // Cleanup listeners on component unmount
     return () => {
       foregroundSubscription.remove();
       responseSubscription.remove();
     };
-  }, []); // Empty dependency array means this runs once on mount
+  }, []);
 
   return (
-    <SafeAreaProvider>
-      <NavigationContainer>
-        <Stack.Navigator initialRouteName="Startup" headerMode="none">
-          {/* Startup, Sign-In, and Sign-Up Screens */}
-          <Stack.Screen
-            name="Startup"
-            component={StartUpPage}
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="Signin"
-            component={SignInScreen}
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="Signup"
-            component={SignUpScreen}
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="CareGiverSignup"
-            component={CareGiverSignupScreen}
-          />
+    // The GestureHandlerRootView must wrap everything else.
+    // It's the root for gesture handling.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <NavigationContainer>
+          <Stack.Navigator
+            initialRouteName="Startup"
+            screenOptions={{ headerShown: false }}
+          >
+            {/* Startup, Sign-In, and Sign-Up Screens */}
+            <Stack.Screen name="Startup" component={StartUpPage} />
+            <Stack.Screen name="Signin" component={SignInScreen} />
+            <Stack.Screen name="Signup" component={SignUpScreen} />
+            <Stack.Screen
+              name="CareGiverSignup"
+              component={CareGiverSignupScreen}
+            />
 
-          {/* Main App (Bottom Tabs) */}
-          <Stack.Screen
-            name="Tabs"
-            component={BottomTabNavigator}
-            options={{ headerShown: false }}
-          />
+            {/* Patient's Notification Screen (can be accessed from Home) */}
+            <Stack.Screen
+              name="Notification"
+              component={Notification}
+              options={{ title: "Notification", headerShown: true }}
+            />
 
-          {/* Other Screens */}
-          <Stack.Screen
-            name="UserProfile"
-            component={UserProfileScreen}
-            options={{ title: "Profile" }}
-          />
-          <Stack.Screen
-            name="AddAppointment"
-            component={AddAppointment}
-            options={{ title: "Add Appointment" }}
-          />
-          <Stack.Screen
-            name="AddMedication"
-            component={AddMedication}
-            options={{ title: "Add Medication" }}
-          />
-          <Stack.Screen
-            name="ChatScreen"
-            component={ChatScreen}
-            options={{ title: "Dr. MediCompanion" }}
-          />
+            {/* Main App (Bottom Tabs) */}
+            <Stack.Screen name="Tabs" component={BottomTabNavigator} />
 
-          <Stack.Screen
-            name="AdminDashboard"
-            component={AdminDashboard}
-            options={{ title: "Admin Dashboard", headerShown: false }}
-          />
-          <Stack.Screen
-            name="PatientDetails"
-            component={PatientDetails}
-            options={{ title: "Patient Details", headerShown: false }}
-          />
-          <Stack.Screen
-            name="AdminSettings"
-            component={AdminSettings}
-            options={{ title: "Settings", headerShown: false }}
-          />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </SafeAreaProvider>
+            {/* Other Screens (User Profile, Forms, Caregiver Specific) */}
+            <Stack.Screen
+              name="UserProfile"
+              component={UserProfileScreen}
+              options={{ title: "Profile", headerShown: true }}
+            />
+            <Stack.Screen
+              name="AddAppointment"
+              component={AddAppointment}
+              options={{ title: "Add Appointment", headerShown: true }}
+            />
+            <Stack.Screen
+              name="AddMedication"
+              component={AddMedication}
+              options={{ title: "Add Medication", headerShown: true }}
+            />
+            <Stack.Screen
+              name="ChatScreen"
+              component={ChatScreen}
+              options={{ title: "Dr. MediCompanion", headerShown: true }}
+            />
+
+            {/* Caregiver Specific Screens */}
+            <Stack.Screen name="AdminDashboard" component={AdminDashboard} />
+            <Stack.Screen name="PatientDetails" component={PatientDetails} />
+            <Stack.Screen name="AdminSettings" component={AdminSettings} />
+            <Stack.Screen
+              name="PatientSchedule"
+              component={PatientSchedule}
+              options={{ title: "Patient Schedule", headerShown: true }}
+            />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

@@ -9,6 +9,7 @@ import {
   Image,
   Dimensions,
   ImageBackground,
+  ActivityIndicator, // Make sure to import ActivityIndicator if not already
 } from "react-native";
 import globalStyles from "../StyleFolder/stylesheet";
 import {
@@ -32,7 +33,8 @@ import syrup_ml from "../assets/syrup(ml).png";
 import syrup_spoon from "../assets/syrup(spoon).png";
 import injection from "../assets/injection.png";
 import Colors from "../constants/Colors";
-import * as Animatable from "react-native-animatable"; // <--- ADD THIS IMPORT
+import * as Animatable from "react-native-animatable";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 const medicationIcons = {
   Tablet: tablet,
@@ -80,31 +82,28 @@ const HomeScreen = ({ navigation }) => {
     takenCount: 0,
     totalCount: 0,
   });
-  // --- NEW STATE FOR NICKNAME ---
-  const [userNickname, setUserNickname] = useState("User"); // Default to "User"
-  const [todayFeeling, setTodayFeeling] = useState(null); // Stores 'happy', 'neutral', or 'sad'
-  const [dailyQuote, setDailyQuote] = useState(""); // Stores the AI-generated quote for the day
-  const [quoteDisplayKey, setQuoteDisplayKey] = useState(0); // Key to re-render Animatable.Text
+  const [userNickname, setUserNickname] = useState("User");
+  const [todayFeeling, setTodayFeeling] = useState(null);
+  const [dailyQuote, setDailyQuote] = useState("");
+  const [quoteDisplayKey, setQuoteDisplayKey] = useState(0);
 
+  // --- NEW STATE FOR NOTIFICATION BADGE ---
+  const [hasNewNotifications, setHasNewNotifications] = useState(false);
   // --- END NEW STATE ---
 
   useEffect(() => {
     setQuote(quotes[Math.floor(Math.random() * quotes.length)]);
 
-    // --- NEW: Fetch User Nickname ---
     const fetchUserNickname = async () => {
       const user = auth.currentUser;
       if (user) {
         try {
-          // Assuming user nicknames are stored in a 'users' collection
-          // where each document ID is the user's UID.
           const userDocRef = doc(db, "users", user.uid);
           const userDocSnap = await getDoc(userDocRef);
 
           if (userDocSnap.exists()) {
             const userData = userDocSnap.data();
             if (userData.nickname) {
-              // Assuming 'nickname' is the field name
               setUserNickname(userData.nickname);
             }
           }
@@ -114,14 +113,16 @@ const HomeScreen = ({ navigation }) => {
       }
     };
     fetchUserNickname();
-    // --- END NEW: Fetch User Nickname ---
 
     const unsubscribeMedications = fetchNextMedication();
     const unsubscribeAppointments = fetchNextAppointment();
     const unsubscribeAdherence = fetchAdherenceData();
     const unsubscribeAdherenceGraph = fetchMedicationAdherenceForGraph();
     const unsubscribeDailyProgress = fetchDailyProgress();
-    const unsubscribeDailyFeeling = fetchDailyFeeling(); // <--- ADD THIS LINE
+    const unsubscribeDailyFeeling = fetchDailyFeeling();
+    // --- NEW: Subscribe to pending invitations ---
+    const unsubscribeInvitations = checkPendingInvitations();
+    // --- END NEW ---
 
     return () => {
       unsubscribeMedications && unsubscribeMedications();
@@ -130,8 +131,43 @@ const HomeScreen = ({ navigation }) => {
       unsubscribeAdherenceGraph && unsubscribeAdherenceGraph();
       unsubscribeDailyProgress && unsubscribeDailyProgress();
       unsubscribeDailyFeeling && unsubscribeDailyFeeling();
+      // --- NEW: Unsubscribe from invitations ---
+      unsubscribeInvitations && unsubscribeInvitations();
+      // --- END NEW ---
     };
   }, []);
+
+  // Function to check for pending invitations
+  const checkPendingInvitations = () => {
+    const user = auth.currentUser;
+    if (!user) {
+      setHasNewNotifications(false);
+      return () => {}; // Return an empty unsubscribe function
+    }
+
+    // This query assumes invitations for the current user are stored
+    // in 'users/{userId}/pendingCaregiverInvitations'
+    const invitationsRef = collection(
+      db,
+      "users",
+      user.uid,
+      "pendingCaregiverInvitations"
+    );
+    const q = query(invitationsRef, where("status", "==", "pending"));
+
+    const unsubscribe = onSnapshot(
+      q,
+      (querySnapshot) => {
+        // If there's at least one document, set hasNewNotifications to true
+        setHasNewNotifications(!querySnapshot.empty);
+      },
+      (error) => {
+        console.error("Error checking pending invitations:", error);
+        setHasNewNotifications(false); // Default to no notifications on error
+      }
+    );
+    return unsubscribe;
+  };
 
   // Function to generate a quote based on feeling
   const generateMotivationalQuote = (feeling) => {
@@ -173,7 +209,7 @@ const HomeScreen = ({ navigation }) => {
       await setDoc(feelingDocRef, {
         feeling: feeling,
         quote: generatedQuote,
-        timestamp: serverTimestamp(), // <--- CHANGE THIS LINE
+        timestamp: serverTimestamp(),
       });
       setTodayFeeling(feeling);
       setDailyQuote(generatedQuote);
@@ -370,7 +406,7 @@ const HomeScreen = ({ navigation }) => {
 
       const medicationsRef = collection(db, "users", user.uid, "medications");
       // Query for medications from today and the past 6 days (7 days total)
-      const sevenDaysAgo = moment().subtract(6, "days").format("YYYY-MM-DD"); // <--- CHANGE THIS LINE (from 7 to 6)
+      const sevenDaysAgo = moment().subtract(6, "days").format("YYYY-MM-DD");
 
       const q = query(medicationsRef, where("date", ">=", sevenDaysAgo));
 
@@ -384,7 +420,7 @@ const HomeScreen = ({ navigation }) => {
         setGraphData(adherenceData);
 
         // Y-axis ticks are now fixed for percentage (0-100)
-        setYAxisTicks([0, 25, 50, 75, 100]); // <--- CHANGE THIS LINE
+        setYAxisTicks([0, 25, 50, 75, 100]);
       });
 
       return unsubscribe;
@@ -477,31 +513,34 @@ const HomeScreen = ({ navigation }) => {
         });
       });
 
-      const unsubscribeWater = onSnapshot(waterDocRef, (docSnap) => {
-        const waterTakenToday = docSnap.exists() ? docSnap.data().amount : 0;
+      const unsubscribeWater = onSnapshot(
+        doc(db, "users", user.uid, "waterIntake", todayFormatted),
+        (docSnap) => {
+          const waterTakenToday = docSnap.exists() ? docSnap.data().amount : 0;
 
-        getDocs(medQuery).then((querySnapshot) => {
-          let totalMedicationsToday = 0;
-          let takenMedicationsToday = 0;
-          querySnapshot.forEach((doc) => {
-            totalMedicationsToday++;
-            if (doc.data().taken) {
-              takenMedicationsToday++;
-            }
+          getDocs(medQuery).then((querySnapshot) => {
+            let totalMedicationsToday = 0;
+            let takenMedicationsToday = 0;
+            querySnapshot.forEach((doc) => {
+              totalMedicationsToday++;
+              if (doc.data().taken) {
+                takenMedicationsToday++;
+              }
+            });
+
+            const totalGoals = totalMedicationsToday + waterGoal;
+            const takenGoals = takenMedicationsToday + waterTakenToday;
+            const percentage =
+              totalGoals > 0 ? ((takenGoals / totalGoals) * 100).toFixed(0) : 0;
+
+            setDailyProgress({
+              percentage: parseFloat(percentage),
+              takenCount: takenMedicationsToday + waterTakenToday,
+              totalCount: totalMedicationsToday + waterGoal,
+            });
           });
-
-          const totalGoals = totalMedicationsToday + waterGoal;
-          const takenGoals = takenMedicationsToday + waterTakenToday;
-          const percentage =
-            totalGoals > 0 ? ((takenGoals / totalGoals) * 100).toFixed(0) : 0;
-
-          setDailyProgress({
-            percentage: parseFloat(percentage),
-            takenCount: takenMedicationsToday + waterTakenToday,
-            totalCount: totalMedicationsToday + waterGoal,
-          });
-        });
-      });
+        }
+      );
 
       return () => {
         unsubscribeMedications();
@@ -518,9 +557,16 @@ const HomeScreen = ({ navigation }) => {
       {/* App Bar */}
       <View style={globalStyles.appBar}>
         <Image source={logo} style={globalStyles.logo} />
-        <TouchableOpacity onPress={() => navigation.navigate("UserProfile")}>
-          <Image source={profileIcon} style={globalStyles.profileIcon} />
-        </TouchableOpacity>
+        <View style={styles.rightAppBar}>
+          <TouchableOpacity onPress={() => navigation.navigate("Notification")}>
+            {/* Conditional rendering of the badge */}
+            <Ionicons name="notifications" size={34} color={Colors.PRIMARY} />
+            {hasNewNotifications && <View style={styles.notificationBadge} />}
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation.navigate("UserProfile")}>
+            <Image source={profileIcon} style={globalStyles.profileIcon} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Content */}
@@ -807,6 +853,34 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 22,
     backgroundColor: "white",
+  },
+
+  // App BAr
+  rightAppBar: {
+    display: "flex",
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 10,
+  },
+
+  //Notification
+  rightAppBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    position: "relative",
+  },
+  notificationBadge: {
+    position: "absolute",
+    top: 5,
+    right: 25,
+    backgroundColor: "red",
+    borderRadius: 6,
+    width: 12,
+    height: 12,
+    justifyContent: "center",
+    alignItems: "center",
+    zIndex: 1,
   },
 
   // Welcome Banner

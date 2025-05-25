@@ -603,6 +603,7 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#fff",
     marginLeft: 41,
+    marginRight: 20,
   },
   textContainer: {
     position: "absolute",
