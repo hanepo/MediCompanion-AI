@@ -10,6 +10,7 @@ import {
   Alert,
   Image,
   TextInput,
+  Modal, // Import Modal
 } from "react-native";
 import {
   collection,
@@ -18,28 +19,32 @@ import {
   getDocs,
   doc,
   setDoc,
-  orderBy, // Import orderBy for sorting query results
-  getDoc, // Import getDoc for fetching single documents
+  orderBy,
+  getDoc,
 } from "firebase/firestore";
-import { db, auth } from "../firebaseConfig"; // Ensure Firebase is properly configured
+import { db, auth } from "../firebaseConfig";
 import globalStyles from "../StyleFolder/stylesheet";
-import moment from "moment"; // Import moment for date/time handling
+import moment from "moment";
 import Colors from "../constants/Colors";
 
-const headerImage = require("../assets/profile.png"); // Assuming this is the caregiver's profile image
+const headerImage = require("../assets/profile.png");
 
 const AdminPage = ({ navigation }) => {
-  const [patientList, setPatientList] = useState([]); // List of linked patients
-  const [notificationList, setNotificationList] = useState([]); // Notifications (can be real-time later)
-  const [newPatientEmail, setNewPatientEmail] = useState(""); // Email input for adding a patient
+  const [patientList, setPatientList] = useState([]);
+  const [notificationList, setNotificationList] = useState([]);
+  const [newPatientEmail, setNewPatientEmail] = useState("");
 
-  // Function to fetch linked patients and their relevant daily data
+  // State for the patient details modal
+  const [isPatientDetailsModalVisible, setIsPatientDetailsModalVisible] =
+    useState(false);
+  const [selectedPatientDetails, setSelectedPatientDetails] = useState(null);
+
   const fetchLinkedPatients = async () => {
     try {
       const user = auth.currentUser;
       if (!user) {
         console.log("User not authenticated for caregiver dashboard.");
-        setPatientList([]); // Clear patient list if not authenticated
+        setPatientList([]);
         return;
       }
 
@@ -49,26 +54,35 @@ const AdminPage = ({ navigation }) => {
 
       const todayFormatted = moment().format("YYYY-MM-DD");
 
-      // Use Promise.all to fetch details for all patients concurrently
       const patientsPromises = patientsSnapshot.docs.map(async (patientDoc) => {
-        const patientId = patientDoc.id; // The document ID is the patient's UID
+        const patientId = patientDoc.id;
 
-        // 1. Fetch full user details from the 'users' collection
         const userDocRef = doc(db, "users", patientId);
         const userDocSnap = await getDoc(userDocRef);
 
         let patientDetails = {
           id: patientId,
-          linkedAt: patientDoc.data().linkedAt, // Data from caregiver's patients subcollection
+          linkedAt: patientDoc.data().linkedAt,
           nickname: userDocSnap.exists() ? userDocSnap.data().nickname : "N/A",
+          email: userDocSnap.exists() ? userDocSnap.data().email : "N/A", // Added email
+          phoneNumber: userDocSnap.exists()
+            ? userDocSnap.data().phoneNumber
+            : "N/A", // Added phoneNumber
           icNumber: userDocSnap.exists() ? userDocSnap.data().icNumber : "N/A",
+          gender: userDocSnap.exists() ? userDocSnap.data().gender : "N/A", // Added gender
+          // Assuming caregiverName and caregiverPhone might be stored as guardianName/guardianPhone on the patient's user doc
+          guardianName: userDocSnap.exists()
+            ? userDocSnap.data().caregiverName
+            : "N/A", // Renamed for clarity
+          guardianPhone: userDocSnap.exists()
+            ? userDocSnap.data().caregiverPhone
+            : "N/A", // Renamed for clarity
           profilePic:
             userDocSnap.exists() && userDocSnap.data().profilePic
               ? userDocSnap.data().profilePic
-              : "https://placehold.co/60x60/cccccc/000000?text=P", // Default placeholder if no profile pic
+              : "https://placehold.co/60x60/cccccc/000000?text=P",
         };
 
-        // 2. Fetch upcoming medication for today
         const medicationsRef = collection(
           db,
           "users",
@@ -78,14 +92,13 @@ const AdminPage = ({ navigation }) => {
         const qMedications = query(
           medicationsRef,
           where("date", "==", todayFormatted),
-          where("taken", "==", false), // Only untaken medications
-          orderBy("time") // Order by time to easily find the next one
+          where("taken", "==", false),
+          orderBy("time")
         );
         const medicationSnapshot = await getDocs(qMedications);
 
         let upcomingMedication = null;
         if (!medicationSnapshot.empty) {
-          // Find the first untaken medication that is in the future
           const now = moment();
           const nextMed = medicationSnapshot.docs.find((medDoc) => {
             const medTime = moment(medDoc.data().time, "h:mm A");
@@ -101,17 +114,15 @@ const AdminPage = ({ navigation }) => {
         }
         patientDetails.upcomingMedication = upcomingMedication;
 
-        // 3. (Optional) Fetch missed medications for today - Example
         const qMissedMedications = query(
           medicationsRef,
           where("date", "==", todayFormatted),
           where("taken", "==", false),
-          where("time", "<", moment().format("h:mm A")) // Medications that should have been taken by now
+          where("time", "<", moment().format("h:mm A"))
         );
         const missedMedicationSnapshot = await getDocs(qMissedMedications);
         patientDetails.missedMedicationCount = missedMedicationSnapshot.size;
 
-        // 4. (Optional) Fetch upcoming appointment for today - Example
         const appointmentsRef = collection(
           db,
           "users",
@@ -154,21 +165,13 @@ const AdminPage = ({ navigation }) => {
     }
   };
 
-  // Use useFocusEffect to refetch data when the screen is focused
-  // This is better than useEffect with patientList dependency for navigation
   useFocusEffect(
     React.useCallback(() => {
       fetchLinkedPatients();
-      // You can add onSnapshot listeners here for real-time notifications
-      // if you have a 'notifications' collection for caregivers.
-      // For this example, notificationList remains static.
-      return () => {
-        // Cleanup any real-time listeners here if they were set up
-      };
-    }, []) // Empty dependency array means it runs on mount and when screen is focused
+      return () => {};
+    }, [])
   );
 
-  // Handle adding a new patient by email (now sends an invitation)
   const handleAddPatient = async () => {
     if (!newPatientEmail.trim()) {
       Alert.alert("Error", "Please enter a valid patient email.");
@@ -176,13 +179,12 @@ const AdminPage = ({ navigation }) => {
     }
 
     try {
-      const user = auth.currentUser; // This is the caregiver
+      const user = auth.currentUser;
       if (!user) {
         Alert.alert("Error", "Caregiver not authenticated.");
         return;
       }
 
-      // 1. Find the patient's UID by email
       const usersRef = collection(db, "users");
       const q = query(usersRef, where("email", "==", newPatientEmail.trim()));
       const querySnapshot = await getDocs(q);
@@ -197,9 +199,8 @@ const AdminPage = ({ navigation }) => {
 
       const patientDoc = querySnapshot.docs[0];
       const patientData = patientDoc.data();
-      const patientId = patientDoc.id; // This is the patient's UID
+      const patientId = patientDoc.id;
 
-      // 2. Prevent inviting themselves (optional but good practice)
       if (patientId === user.uid) {
         Alert.alert(
           "Error",
@@ -208,13 +209,11 @@ const AdminPage = ({ navigation }) => {
         return;
       }
 
-      // 3. Get caregiver's details (for the invitation message)
       const caregiverDocSnap = await getDoc(doc(db, "caregivers", user.uid));
       const caregiverData = caregiverDocSnap.exists()
         ? caregiverDocSnap.data()
         : { name: "Your Caregiver App" };
 
-      // 4. Check for existing pending invitations from this caregiver to this patient
       const pendingInvitationsRef = collection(
         db,
         "users",
@@ -239,7 +238,6 @@ const AdminPage = ({ navigation }) => {
         return;
       }
 
-      // 5. Check if already linked (patient already accepted a previous invitation)
       const existingPatientLinkRef = doc(
         db,
         "caregivers",
@@ -259,15 +257,13 @@ const AdminPage = ({ navigation }) => {
         return;
       }
 
-      // 6. Send the invitation (create a document in patient's pending invitations)
-      // The invitation ID can be a random string or caregiver's UID, or auto-generated
-      const invitationId = doc(pendingInvitationsRef).id; // Auto-generate an ID
+      const invitationId = doc(pendingInvitationsRef).id;
 
       await setDoc(doc(pendingInvitationsRef, invitationId), {
         caregiverId: user.uid,
         caregiverEmail: user.email,
-        caregiverName: caregiverData.name || "Caregiver", // Include caregiver's name if available
-        status: "pending", // 'pending', 'accepted', 'declined'
+        caregiverName: caregiverData.name || "Caregiver",
+        status: "pending",
         sentAt: new Date().toISOString(),
       });
 
@@ -278,14 +274,12 @@ const AdminPage = ({ navigation }) => {
         }. They will need to accept it to link accounts.`
       );
       setNewPatientEmail("");
-      // No need to call fetchLinkedPatients() here, as linking hasn't occurred yet
     } catch (error) {
       console.error("Failed to send invitation:", error);
       Alert.alert("Error", "Failed to send invitation: " + error.message);
     }
   };
 
-  // Handle sending a reminder to a patient (simulated)
   const handleSendReminder = (patient) => {
     Alert.alert(
       "Send Reminder",
@@ -300,14 +294,12 @@ const AdminPage = ({ navigation }) => {
   };
 
   const sendReminder = (patient) => {
-    // In a real app, this would trigger a push notification or other alert
     Alert.alert(
       "Reminder Sent",
       `Reminder sent to ${patient.nickname || patient.email}.`
     );
   };
 
-  // Handle calling a patient (simulated)
   const handleCallPatient = (patient) => {
     Alert.alert(
       "Call Patient",
@@ -320,23 +312,18 @@ const AdminPage = ({ navigation }) => {
   };
 
   const callPatient = (patient) => {
-    // In a real app, this would open the phone dialer
     Alert.alert(
       "Calling Patient",
       `Calling ${patient.nickname || patient.email}...`
     );
   };
 
-  // Handle viewing patient details
+  // Modified handleViewDetails to open the modal
   const handleViewDetails = (patient) => {
-    // Navigate to the PatientDetailsScreen and pass the patient data
-    navigation.navigate("PatientDetails", {
-      patientId: patient.id,
-      patientNickname: patient.nickname,
-    });
+    setSelectedPatientDetails(patient);
+    setIsPatientDetailsModalVisible(true);
   };
 
-  // Calculate the age of patient from IC Number (assuming IC format YYMMDD-XX-XXXX)
   const calculateAge = (icNumber) => {
     if (!icNumber || icNumber.length < 6) return "N/A";
 
@@ -345,17 +332,15 @@ const AdminPage = ({ navigation }) => {
     const birthDay = parseInt(icNumber.substring(4, 6), 10);
 
     const currentYear = new Date().getFullYear();
-    // Determine full birth year (e.g., 98 -> 1998, 01 -> 2001)
     const fullBirthYear =
       birthYearDigits > currentYear % 100
         ? 1900 + birthYearDigits
         : 2000 + birthYearDigits;
 
-    const birthDate = new Date(fullBirthYear, birthMonth - 1, birthDay); // Month is 0-indexed
+    const birthDate = new Date(fullBirthYear, birthMonth - 1, birthDay);
     const today = new Date();
     let age = today.getFullYear() - birthDate.getFullYear();
 
-    // Adjust age if birthday hasn't occurred yet this year
     if (
       today.getMonth() < birthDate.getMonth() ||
       (today.getMonth() === birthDate.getMonth() &&
@@ -367,7 +352,6 @@ const AdminPage = ({ navigation }) => {
     return age;
   };
 
-  // Render Patient Item
   const renderPatientItem = ({ item }) => (
     <View style={styles.patientItem}>
       <Image
@@ -379,7 +363,6 @@ const AdminPage = ({ navigation }) => {
         <Text style={styles.patientAge}>
           Age: {calculateAge(item.icNumber)}
         </Text>
-        {/* Display Upcoming Medication */}
         {item.upcomingMedication ? (
           <Text style={styles.upcomingMedicationText}>
             Next Med: {item.upcomingMedication.name} at{" "}
@@ -390,13 +373,11 @@ const AdminPage = ({ navigation }) => {
             No upcoming meds today.
           </Text>
         )}
-        {/* Display Missed Medications Count */}
         {item.missedMedicationCount > 0 && (
           <Text style={styles.missedMedication}>
             Missed: {item.missedMedicationCount} doses today
           </Text>
         )}
-        {/* Display Upcoming Appointment */}
         {item.upcomingAppointment ? (
           <Text style={styles.upcomingAppointmentText}>
             Appt: {item.upcomingAppointment}
@@ -422,7 +403,7 @@ const AdminPage = ({ navigation }) => {
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.actionButton}
-          onPress={() => handleViewDetails(item)}
+          onPress={() => handleViewDetails(item)} // This now opens the modal
         >
           <Text style={styles.actionButtonText}>View Details</Text>
         </TouchableOpacity>
@@ -444,7 +425,6 @@ const AdminPage = ({ navigation }) => {
     </View>
   );
 
-  // Render Notification Item
   const renderNotificationItem = ({ item }) => (
     <View style={styles.notificationItem}>
       <Text style={styles.notificationMessage}>{item.message}</Text>
@@ -469,7 +449,7 @@ const AdminPage = ({ navigation }) => {
             data={patientList}
             renderItem={renderPatientItem}
             keyExtractor={(item) => item.id.toString()}
-            scrollEnabled={false} // Disable FlatList scrolling as it's inside a ScrollView
+            scrollEnabled={false}
             ListEmptyComponent={() => (
               <Text style={styles.noPatientsText}>
                 No patients linked yet. Add a patient below!
@@ -491,7 +471,7 @@ const AdminPage = ({ navigation }) => {
             value={newPatientEmail}
             onChangeText={setNewPatientEmail}
             keyboardType="email-address"
-            autoCapitalize="none" // Important for emails
+            autoCapitalize="none"
           />
           <TouchableOpacity
             style={styles.addPatientButton}
@@ -510,7 +490,7 @@ const AdminPage = ({ navigation }) => {
             data={notificationList}
             renderItem={renderNotificationItem}
             keyExtractor={(item) => item.id.toString()}
-            scrollEnabled={false} // Disable FlatList scrolling as it's inside a ScrollView
+            scrollEnabled={false}
             ListEmptyComponent={() => (
               <Text style={styles.noNotificationsText}>
                 No new alerts or notifications.
@@ -523,6 +503,58 @@ const AdminPage = ({ navigation }) => {
           </Text>
         )}
       </ScrollView>
+
+      {/* Patient Details Modal */}
+      <Modal
+        animationType="fade" // Changed to fade for a smoother appearance
+        transparent={true}
+        visible={isPatientDetailsModalVisible}
+        onRequestClose={() => setIsPatientDetailsModalVisible(false)}
+      >
+        <View style={styles.modalCenteredView}>
+          <View style={styles.modalView}>
+            <Text style={styles.modalTitle}>Patient Details</Text>
+            {selectedPatientDetails && (
+              <ScrollView style={styles.modalContent}>
+                <Text style={styles.modalText}>
+                  <Text style={styles.modalLabel}>Nickname:</Text>{" "}
+                  {selectedPatientDetails.nickname}
+                </Text>
+                <Text style={styles.modalText}>
+                  <Text style={styles.modalLabel}>Email:</Text>{" "}
+                  {selectedPatientDetails.email}
+                </Text>
+                <Text style={styles.modalText}>
+                  <Text style={styles.modalLabel}>Phone Number:</Text>{" "}
+                  {selectedPatientDetails.phoneNumber}
+                </Text>
+                <Text style={styles.modalText}>
+                  <Text style={styles.modalLabel}>IC Number:</Text>{" "}
+                  {selectedPatientDetails.icNumber}
+                </Text>
+                <Text style={styles.modalText}>
+                  <Text style={styles.modalLabel}>Gender:</Text>{" "}
+                  {selectedPatientDetails.gender}
+                </Text>
+                <Text style={styles.modalText}>
+                  <Text style={styles.modalLabel}>Guardian Name:</Text>{" "}
+                  {selectedPatientDetails.guardianName}
+                </Text>
+                <Text style={styles.modalText}>
+                  <Text style={styles.modalLabel}>Guardian Phone:</Text>{" "}
+                  {selectedPatientDetails.guardianPhone}
+                </Text>
+              </ScrollView>
+            )}
+            <TouchableOpacity
+              style={[styles.modalButton, styles.buttonClose]}
+              onPress={() => setIsPatientDetailsModalVisible(false)}
+            >
+              <Text style={styles.textStyle}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -532,14 +564,14 @@ export default AdminPage;
 const styles = StyleSheet.create({
   container: {
     padding: 20,
-    backgroundColor: "white", // Ensure background color for scrollview
+    backgroundColor: "white",
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "bold",
     color: Colors.PRIMARY,
     marginBottom: 10,
-    marginTop: 15, // Add some top margin to separate sections
+    marginTop: 15,
   },
   patientItem: {
     flexDirection: "row",
@@ -550,36 +582,34 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   patientProfilePic: {
-    width: 60, // Slightly larger
+    width: 60,
     height: 60,
-    borderRadius: 30, // Half of width/height for perfect circle
+    borderRadius: 30,
     marginRight: 15,
-    backgroundColor: "#E0EAE4", // Placeholder background
-    resizeMode: "cover", // Ensure image covers the area
+    backgroundColor: "#E0EAE4",
+    resizeMode: "cover",
   },
   patientInfo: {
     flex: 1,
-    justifyContent: "center", // Center content vertically
+    justifyContent: "center",
   },
   patientName: {
-    fontSize: 18, // Slightly larger
+    fontSize: 18,
     fontWeight: "bold",
     color: "#333",
   },
   patientAge: {
     fontSize: 14,
     color: "#555",
-    marginBottom: 5, // Space below age
+    marginBottom: 5,
   },
   upcomingMedicationText: {
-    // Style for upcoming medication
     fontSize: 14,
-    color: "#2E7D32", // Green for positive info
+    color: "#2E7D32",
     fontWeight: "600",
     marginBottom: 5,
   },
   noUpcomingMedicationText: {
-    // Style for no upcoming medication
     fontSize: 14,
     color: "#888",
     fontStyle: "italic",
@@ -587,19 +617,17 @@ const styles = StyleSheet.create({
   },
   missedMedication: {
     fontSize: 14,
-    color: "#FF5252", // Red for missed
-    fontWeight: "600", // Make it stand out
+    color: "#FF5252",
+    fontWeight: "600",
     marginBottom: 5,
   },
   upcomingAppointmentText: {
-    // Style for upcoming appointment
     fontSize: 14,
-    color: "#007BFF", // Blue for appointments
+    color: "#007BFF",
     fontWeight: "600",
     marginBottom: 5,
   },
   noUpcomingAppointmentText: {
-    // Style for no upcoming appointment
     fontSize: 14,
     color: "#888",
     fontStyle: "italic",
@@ -607,20 +635,20 @@ const styles = StyleSheet.create({
   },
   patientActions: {
     flexDirection: "column",
-    gap: 8, // Increased gap
-    marginLeft: 10, // Space from patient info
+    gap: 8,
+    marginLeft: 10,
   },
   actionButton: {
     backgroundColor: Colors.PRIMARY,
-    paddingVertical: 8, // Increased padding
-    paddingHorizontal: 12, // Increased padding
-    borderRadius: 8, // Slightly more rounded
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
   },
   actionButtonText: {
     color: "#FFF",
-    fontSize: 13, // Slightly larger font
+    fontSize: 13,
     fontWeight: "bold",
   },
   notificationItem: {
@@ -630,7 +658,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
     borderColor: "#E0EAE4",
-    shadowColor: "#000", // Add shadow
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
@@ -649,12 +677,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     marginBottom: 20,
-    backgroundColor: "#FFF", // Add background
+    backgroundColor: "#FFF",
     padding: 15,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: "#E0EAE4",
-    shadowColor: "#000", // Add shadow
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
@@ -663,7 +691,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     padding: 10,
-    backgroundColor: "#F9F9F9", // Lighter background for input
+    backgroundColor: "#F9F9F9",
     borderRadius: 8,
     borderWidth: 1,
     borderColor: "#CCC",
@@ -671,7 +699,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   addPatientButton: {
-    backgroundColor: Colors.PRIMARY, // Darker green for add button
+    backgroundColor: Colors.PRIMARY,
     paddingVertical: 10,
     paddingHorizontal: 15,
     borderRadius: 10,
@@ -698,5 +726,66 @@ const styles = StyleSheet.create({
     marginTop: 10,
     marginBottom: 20,
     fontStyle: "italic",
+  },
+  // Modal styles (reused and modified for consistency)
+  modalCenteredView: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.5)", // Dark semi-transparent background
+  },
+  modalView: {
+    margin: 20,
+    backgroundColor: "white",
+    borderRadius: 20,
+    padding: 35,
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+    width: "85%", // Make modal slightly wider
+    maxHeight: "80%", // Limit height for scrollability
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: "bold",
+    marginBottom: 20,
+    color: Colors.PRIMARY,
+  },
+  modalContent: {
+    width: "100%",
+    paddingBottom: 20, // Add padding at bottom for scroll view
+  },
+  modalText: {
+    fontSize: 16,
+    marginBottom: 10,
+    lineHeight: 24, // Improve readability
+    color: Colors.TEXT_COLOR,
+  },
+  modalLabel: {
+    fontWeight: "bold",
+    color: Colors.DARK_GRAY,
+  },
+  modalButton: {
+    borderRadius: 20,
+    padding: 10,
+    elevation: 2,
+    marginTop: 15,
+  },
+  buttonClose: {
+    backgroundColor: Colors.PRIMARY,
+    width: "80%",
+    alignItems: "center",
+  },
+  textStyle: {
+    color: "white",
+    fontWeight: "bold",
+    textAlign: "center",
+    fontSize: 16,
   },
 });
