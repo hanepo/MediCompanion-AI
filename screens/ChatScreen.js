@@ -124,7 +124,7 @@ const ChatbotScreen = ({ navigation }) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "deepseek/deepseek-r1-distill-qwen-32b:free",
+          model: "deepseek/deepseek-r1-0528-qwen3-8b:free",
           messages: messagesForApi,
         }),
       });

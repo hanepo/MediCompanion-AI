@@ -391,13 +391,13 @@ const AdminPage = ({ navigation }) => {
       <View style={styles.patientActions}>
         <TouchableOpacity
           style={styles.actionButton}
-          onPress={() => handleSendReminder(item)}
+          /*onPress={() => handleSendReminder(item)}*/
         >
           <Text style={styles.actionButtonText}>Send Reminder</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.actionButton}
-          onPress={() => handleCallPatient(item)}
+          /*onPress={() => handleCallPatient(item)}*/
         >
           <Text style={styles.actionButtonText}>Call</Text>
         </TouchableOpacity>

@@ -34,7 +34,7 @@
         "projectId": "34b3c8df-df55-4f3c-8736-0c80b42b3daa"
       },
       // --- HARDCODED VALUES FOR DEBUGGING ---
-      "openRouterApiKey": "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",
+      "openRouterApiKey": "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",
       "yourSiteUrl": "app://com.medicompanion.app.dev",
       "yourSiteName": "MediCompanion AI"
       // --- END HARDCODED VALUES ---

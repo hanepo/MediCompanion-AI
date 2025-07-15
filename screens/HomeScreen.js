@@ -9,7 +9,7 @@ import {
   Image,
   Dimensions,
   ImageBackground,
-  ActivityIndicator, // Make sure to import ActivityIndicator if not already
+  ActivityIndicator,
 } from "react-native";
 import globalStyles from "../StyleFolder/stylesheet";
 import {
