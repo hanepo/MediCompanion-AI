@@ -80,7 +80,7 @@ const AdminPage = ({ navigation }) => {
           profilePic:
             userDocSnap.exists() && userDocSnap.data().profilePic
               ? userDocSnap.data().profilePic
-              : "https://placehold.co/60x60/cccccc/000000?text=P",
+              : "https://placehold.co/800.png?text=P",
         };
 
         const medicationsRef = collection(
@@ -604,7 +604,6 @@ const styles = StyleSheet.create({
     height: 90,
     borderRadius: 22,
     marginRight: 19,
-    backgroundColor: "#E0EAE4",
     resizeMode: "cover",
   },
   patientInfo: {
