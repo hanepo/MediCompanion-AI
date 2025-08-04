@@ -129,27 +129,34 @@ const AdminPage = ({ navigation }) => {
           patientId,
           "appointments"
         );
+
+        // Get today's date in YYYY-MM-DD format for the query
+        const today = moment().format("YYYY-MM-DD");
+
         const qAppointments = query(
-          appointmentsRef,
-          where("date", "==", todayFormatted),
+          appointmentsRef, // Filter for appointments on or after today's date
+          where("date", ">=", today), // Order by date first, then by time for proper chronological order
+          orderBy("date"),
           orderBy("time")
         );
+
         const appointmentSnapshot = await getDocs(qAppointments);
 
         let upcomingAppointment = null;
         if (!appointmentSnapshot.empty) {
           const now = moment();
-          const nextApp = appointmentSnapshot.docs.find((appDoc) => {
+          // Find the first appointment document that is in the future
+          const nextAppDoc = appointmentSnapshot.docs.find((appDoc) => {
             const appDateTime = moment(
               `${appDoc.data().date} ${appDoc.data().time}`,
               "YYYY-MM-DD h:mm A"
             );
             return appDateTime.isAfter(now);
           });
-          if (nextApp) {
-            upcomingAppointment = `${nextApp.data().title} at ${
-              nextApp.data().time
-            }`;
+          if (nextAppDoc) {
+            const appointmentData = nextAppDoc.data();
+            const formattedDate = moment(appointmentData.date).format("D MMM");
+            upcomingAppointment = `${formattedDate}, ${appointmentData.time}`;
           }
         }
         patientDetails.upcomingAppointment = upcomingAppointment;
@@ -353,51 +360,62 @@ const AdminPage = ({ navigation }) => {
   };
 
   const renderPatientItem = ({ item }) => (
-    <View style={styles.patientItem}>
+    <TouchableOpacity
+      style={styles.patientItem}
+      onPress={() =>
+        navigation.navigate("PatientSchedule", {
+          patientId: item.id,
+          patientNickname: item.nickname,
+        })
+      }
+    >
       <Image
         source={{ uri: item.profilePic }}
         style={styles.patientProfilePic}
       />
       <View style={styles.patientInfo}>
         <Text style={styles.patientName}>{item.nickname}</Text>
-        <Text style={styles.patientAge}>
+        {/*<Text style={styles.patientAge}>
           Age: {calculateAge(item.icNumber)}
-        </Text>
-        {item.upcomingMedication ? (
-          <Text style={styles.upcomingMedicationText}>
-            Next Med: {item.upcomingMedication.name} at{" "}
-            {item.upcomingMedication.time}
-          </Text>
-        ) : (
-          <Text style={styles.noUpcomingMedicationText}>
-            No upcoming meds today.
-          </Text>
-        )}
-        {item.missedMedicationCount > 0 && (
-          <Text style={styles.missedMedication}>
-            Missed: {item.missedMedicationCount} doses today
-          </Text>
-        )}
-        {item.upcomingAppointment ? (
-          <Text style={styles.upcomingAppointmentText}>
-            Appt: {item.upcomingAppointment}
-          </Text>
-        ) : (
-          <Text style={styles.noUpcomingAppointmentText}>
-            No upcoming appointments today.
-          </Text>
-        )}
+        </Text>*/}
+        <View style={styles.nextContainer}>
+          <View style={styles.nextMedContainer}>
+            <Text>Medication</Text>
+            {item.upcomingMedication ? (
+              <Text style={styles.upcomingMedicationText}>
+                {item.upcomingMedication.time}
+              </Text>
+            ) : (
+              <Text style={styles.noUpcomingMedicationText}>N/A</Text>
+            )}
+            {item.missedMedicationCount > 0 && (
+              <Text style={styles.missedMedication}>
+                Missed: {item.missedMedicationCount} doses today
+              </Text>
+            )}
+          </View>
+          <View style={styles.nextAppContainer}>
+            <Text>Appointment</Text>
+            {item.upcomingAppointment ? (
+              <Text style={styles.upcomingAppointmentText}>
+                {item.upcomingAppointment}
+              </Text>
+            ) : (
+              <Text style={styles.noUpcomingAppointmentText}>N/A</Text>
+            )}
+          </View>
+        </View>
       </View>
       <View style={styles.patientActions}>
-        <TouchableOpacity
+        {/*<TouchableOpacity
           style={styles.actionButton}
-          /*onPress={() => handleSendReminder(item)}*/
+          onPress={() => handleSendReminder(item)}
         >
           <Text style={styles.actionButtonText}>Send Reminder</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.actionButton}
-          /*onPress={() => handleCallPatient(item)}*/
+          onPress={() => handleCallPatient(item)}
         >
           <Text style={styles.actionButtonText}>Call</Text>
         </TouchableOpacity>
@@ -420,9 +438,9 @@ const AdminPage = ({ navigation }) => {
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionButton}>
           <Text style={styles.actionButtonText}>Generate Report</Text>
-        </TouchableOpacity>
+        </TouchableOpacity>*/}
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   const renderNotificationItem = ({ item }) => (
@@ -436,14 +454,14 @@ const AdminPage = ({ navigation }) => {
     <View style={{ flex: 1, backgroundColor: "#F5F8FC" }}>
       {/* App Bar */}
       <View style={globalStyles.appBar}>
-        <Text style={globalStyles.appBarTitle}>Caregiver Dashboard</Text>
+        <Text style={globalStyles.appBarTitle}>Dashboard</Text>
         <TouchableOpacity onPress={() => navigation.navigate("AdminSettings")}>
           <Image source={headerImage} style={globalStyles.profileIcon} />
         </TouchableOpacity>
       </View>
       <ScrollView contentContainerStyle={styles.container}>
         {/* List of Patients Being Monitored */}
-        <Text style={styles.sectionTitle}>Patients Being Monitored</Text>
+        <Text style={styles.sectionTitle}>Patients List</Text>
         {patientList.length > 0 ? (
           <FlatList
             data={patientList}
@@ -582,10 +600,10 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   patientProfilePic: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    marginRight: 15,
+    width: 90,
+    height: 90,
+    borderRadius: 22,
+    marginRight: 19,
     backgroundColor: "#E0EAE4",
     resizeMode: "cover",
   },
@@ -597,23 +615,33 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "bold",
     color: "#333",
+    marginBottom: 8,
   },
   patientAge: {
     fontSize: 14,
     color: "#555",
     marginBottom: 5,
   },
+  nextContainer: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  nextMedContainer: {
+    gap: 6,
+    borderLeftWidth: 2,
+    borderLeftColor: "#00723d",
+    paddingLeft: 4,
+  },
+
   upcomingMedicationText: {
     fontSize: 14,
-    color: "#2E7D32",
-    fontWeight: "600",
+    color: "#545454",
     marginBottom: 5,
   },
   noUpcomingMedicationText: {
     fontSize: 14,
     color: "#888",
     fontStyle: "italic",
-    marginBottom: 5,
   },
   missedMedication: {
     fontSize: 14,
@@ -621,11 +649,15 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     marginBottom: 5,
   },
+  nextAppContainer: {
+    gap: 6,
+    borderLeftWidth: 2,
+    borderLeftColor: "#00723d",
+    paddingLeft: 4,
+  },
   upcomingAppointmentText: {
     fontSize: 14,
-    color: "#007BFF",
-    fontWeight: "600",
-    marginBottom: 5,
+    color: "#545454",
   },
   noUpcomingAppointmentText: {
     fontSize: 14,
